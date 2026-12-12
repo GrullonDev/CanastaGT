@@ -13,6 +13,8 @@
   --error-fondo: #fdecee;
   --foco: #0a2f80;
   --borde-campo: #858c88;
+  /* Con texto muy grande, 1rem se vuelve enorme: el relleno nunca pasa de 5 % del ancho. */
+  --relleno: min(1rem, 5vw);
   color-scheme: light dark;
 }
 
@@ -60,7 +62,7 @@ ul { padding: 0; list-style: none; }
 .pagina {
   max-width: 72rem;
   margin: 0 auto;
-  padding: 1rem;
+  padding: var(--relleno);
   display: grid;
   gap: 1.25rem;
 }
@@ -86,7 +88,7 @@ h1 { font-size: 1.5rem; line-height: 1.25; }
   background: var(--superficie);
   border: 1px solid var(--borde);
   border-radius: 0.75rem;
-  padding: 1rem;
+  padding: var(--relleno);
   margin: 0;
   min-width: 0;
   display: grid;
@@ -166,7 +168,7 @@ h2 { font-size: 1.25rem; }
   border: 1px solid var(--borde);
   border-left: 6px solid var(--acento);
   border-radius: 0.5rem;
-  padding: 0.75rem 1rem;
+  padding: 0.75rem var(--relleno);
   display: grid;
   gap: 0.25rem;
 }
@@ -180,7 +182,7 @@ h2 { font-size: 1.25rem; }
   background: var(--superficie);
   border: 1px solid var(--borde);
   border-radius: 0.75rem;
-  padding: 1rem;
+  padding: var(--relleno);
   display: grid;
   gap: 0.75rem;
   align-content: start;
@@ -206,18 +208,20 @@ h4 { font-size: 1rem; }
 .tienda li { display: grid; gap: 0.125rem; }
 .linea { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 1rem; }
 .linea > :first-child { flex: 1 1 10rem; min-width: 0; }
-.monto { font-variant-numeric: tabular-nums; overflow-wrap: anywhere; text-align: right; }
+.monto { font-variant-numeric: tabular-nums; text-align: right; }
+/* Un monto no se parte a mitad del número: solo puede cortarse tras un separador de miles (<wbr>). */
+.monto-q { display: inline-block; max-width: 100%; }
 .vigencia { color: var(--texto-suave); font-size: 0.875rem; }
 .subtotal-tienda { color: var(--texto-suave); }
 
 .totales { display: grid; gap: 0.25rem; border-top: 2px solid var(--borde); padding-top: 0.625rem; }
-.totales .total { font-weight: 700; font-size: 1.25rem; }
+.totales .total { font-weight: 700; font-size: max(1rem, min(1.25rem, 6.5vw)); }
 
 .faltantes {
   background: var(--superficie);
   border: 1px solid var(--borde);
   border-radius: 0.75rem;
-  padding: 1rem;
+  padding: var(--relleno);
   display: grid;
   gap: 0.5rem;
 }

@@ -1,7 +1,33 @@
+import { Fragment, type ReactNode } from "react";
 import type { Comparison, Observation, Plan, Purchase } from "../lib/contract.ts";
 import type { Estado } from "./tipos.ts";
 import { etiquetaDesdeId, fechaCorta, fechaLarga, formatoPorcentaje, formatoQ, plural, presentacion } from "./formato.ts";
 import { faltantesPorTienda, observacionUsada } from "./hechos.ts";
+
+// Texto del monto con un posible corte solo después de cada separador de miles.
+// <wbr> no se lee ni se copia: el lector de pantalla recibe el monto entero.
+function Monto({ texto }: { texto: string }) {
+  const partes = texto.split(",");
+  // inline-block: el monto pasa entero a la línea siguiente si no cabe y solo
+  // se corta en <wbr> cuando ni solo en una línea cabe.
+  return (
+    <span className="monto-q">
+      {partes.map((parte, i) => (
+        <Fragment key={i}>
+          {i < partes.length - 1 ? `${parte},` : parte}
+          {i < partes.length - 1 && <wbr />}
+        </Fragment>
+      ))}
+    </span>
+  );
+}
+
+// Envuelve cada monto de una frase para que no se parta en medio.
+function conMontos(texto: string): ReactNode[] {
+  return texto.split(/(-?Q[\d,]+\.\d{2})/).map((trozo, i) =>
+    i % 2 === 1 ? <Monto key={i} texto={trozo} /> : trozo,
+  );
+}
 
 type Resumen = { titulo: string; detalle: string };
 
@@ -94,7 +120,7 @@ function Opcion({
                         {etiquetaDesdeId(c.id)} {presentacion(c.size, c.unit)} ×{" "}
                         {plural(c.packages, "paquete", "paquetes")}
                       </span>
-                      <span className="monto">{formatoQ(c.subtotal)}</span>
+                      <span className="monto"><Monto texto={formatoQ(c.subtotal)} /></span>
                     </span>
                     <Vigencia rows={rows} compra={c} date={date} />
                   </li>
@@ -102,14 +128,14 @@ function Opcion({
               </ul>
               <p className="linea subtotal-tienda">
                 <span>Subtotal en {etiquetaDesdeId(tienda)}</span>
-                <span className="monto">{formatoQ(compras.reduce((s, c) => s + c.subtotal, 0))}</span>
+                <span className="monto"><Monto texto={formatoQ(compras.reduce((s, c) => s + c.subtotal, 0))} /></span>
               </p>
             </section>
           ))}
           <dl className="totales">
-            <div className="linea"><dt>Subtotal</dt><dd className="monto">{formatoQ(plan.subtotal)}</dd></div>
-            <div className="linea"><dt>Traslado adicional</dt><dd className="monto">{formatoQ(plan.travel)}</dd></div>
-            <div className="linea total"><dt>Total</dt><dd className="monto">{formatoQ(plan.total)}</dd></div>
+            <div className="linea"><dt>Subtotal</dt><dd className="monto"><Monto texto={formatoQ(plan.subtotal)} /></dd></div>
+            <div className="linea"><dt>Traslado adicional</dt><dd className="monto"><Monto texto={formatoQ(plan.travel)} /></dd></div>
+            <div className="linea total"><dt>Total</dt><dd className="monto"><Monto texto={formatoQ(plan.total)} /></dd></div>
           </dl>
         </>
       )}
@@ -160,7 +186,7 @@ export function Resultado({ estado, rows, date }: { estado: Estado; rows: Observ
       <h2 id="titulo-resultado">Comparación</h2>
       <div className={`resumen ${tono}`} role="status" aria-live="polite" aria-atomic="true">
         <p className="resumen-titulo">{resumen.titulo}</p>
-        {resumen.detalle && <p>{resumen.detalle}</p>}
+        {resumen.detalle && <p>{conMontos(resumen.detalle)}</p>}
       </div>
 
       {listo && c && c.best !== null && (
