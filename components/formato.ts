@@ -74,6 +74,29 @@ export function leerTraslado(texto: string): LecturaTraslado {
   return { ok: true, centavos: Number(entero) * 100 + Number(decimales.padEnd(2, "0")) };
 }
 
+export const MAX_PAQUETES = 99;
+
+export type LecturaPaquetes = { ok: true; paquetes: number } | { ok: false; mensaje: string };
+
+// Cantidad de paquetes: solo enteros de 0 a 99. No corrige ni recorta lo escrito.
+export function leerPaquetes(texto: string): LecturaPaquetes {
+  const t = texto.trim();
+  if (t === "") {
+    return { ok: false, mensaje: "Escribe cuántos paquetes. Si no lo quieres, escribe 0." };
+  }
+  if (t.startsWith("-")) {
+    return { ok: false, mensaje: "La cantidad no puede ser negativa." };
+  }
+  if (!/^\d+$/.test(t)) {
+    return { ok: false, mensaje: "Usa solo números enteros, sin decimales ni letras, por ejemplo 2." };
+  }
+  const entero = t.replace(/^0+(?=\d)/, "");
+  if (entero.length > 2 || Number(entero) > MAX_PAQUETES) {
+    return { ok: false, mensaje: `El máximo es ${MAX_PAQUETES} paquetes.` };
+  }
+  return { ok: true, paquetes: Number(entero) };
+}
+
 export function plural(n: number, singular: string, pluralTexto: string): string {
   return `${n} ${n === 1 ? singular : pluralTexto}`;
 }

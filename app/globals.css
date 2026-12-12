@@ -11,7 +11,8 @@
   --aviso-texto: #3b2b00;
   --error: #a3001b;
   --error-fondo: #fdecee;
-  --foco: #0a4fc4;
+  --foco: #0a2f80;
+  --borde-campo: #858c88;
   color-scheme: light dark;
 }
 
@@ -29,7 +30,8 @@
     --aviso-texto: #ffeaa8;
     --error: #ff9aa8;
     --error-fondo: #3d1820;
-    --foco: #8db8ff;
+    --foco: #dbe8ff;
+    --borde-campo: #6f7a74;
   }
 }
 
@@ -133,13 +135,15 @@ button, input { font: inherit; color: inherit; }
 
 .campo-cantidad, .campo-texto {
   min-height: 2.75rem;
-  border: 2px solid var(--borde);
+  border: 2px solid var(--borde-campo);
   border-radius: 0.5rem;
   background: var(--fondo);
   padding: 0 0.625rem;
   font-variant-numeric: tabular-nums;
 }
 .campo-cantidad { width: 3.5rem; text-align: center; }
+.campo-cantidad[aria-invalid="true"] { border-color: var(--error); background: var(--error-fondo); }
+.error-producto { flex: 1 1 100%; min-width: 0; }
 
 .campo-moneda { display: flex; align-items: center; gap: 0.5rem; }
 .prefijo { font-weight: 700; }
@@ -170,7 +174,7 @@ h2 { font-size: 1.25rem; }
 .resumen.aviso-estado { border-left-color: var(--error); gap: 0.75rem; }
 .resumen-titulo { font-weight: 700; font-size: 1.125rem; }
 
-.opciones { display: grid; gap: 1rem; }
+.opciones { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
 
 .opcion {
   background: var(--superficie);
@@ -202,7 +206,7 @@ h4 { font-size: 1rem; }
 .tienda li { display: grid; gap: 0.125rem; }
 .linea { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 1rem; }
 .linea > :first-child { flex: 1 1 10rem; min-width: 0; }
-.monto { font-variant-numeric: tabular-nums; white-space: nowrap; text-align: right; }
+.monto { font-variant-numeric: tabular-nums; overflow-wrap: anywhere; text-align: right; }
 .vigencia { color: var(--texto-suave); font-size: 0.875rem; }
 .subtotal-tienda { color: var(--texto-suave); }
 
@@ -225,9 +229,12 @@ h4 { font-size: 1rem; }
   .pagina { padding: 1.5rem; gap: 1.5rem; }
   h1 { font-size: 2rem; }
   .entradas { grid-template-columns: 3fr 2fr; }
-  .opciones { grid-template-columns: 1fr 1fr; }
+  .opciones { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 }
 
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; animation: none !important; scroll-behavior: auto !important; }
 }
+
+/* Las columnas de las tarjetas pueden encogerse: evita desborde con montos largos y texto grande. */
+.opcion, .tienda, .tienda ul, .totales { grid-template-columns: minmax(0, 1fr); }

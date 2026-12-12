@@ -3,11 +3,9 @@
 import { useMemo, useState } from "react";
 import type { Item, Observation } from "../lib/contract.ts";
 import { comparar } from "./fuente.ts";
-import { etiquetaDesdeId, leerTraslado, presentacion } from "./formato.ts";
+import { MAX_PAQUETES, etiquetaDesdeId, leerPaquetes, leerTraslado, presentacion } from "./formato.ts";
 import { Resultado } from "./Resultado.tsx";
 import type { Estado, Producto } from "./tipos.ts";
-
-const MAX_PAQUETES = 99;
 
 function catalogo(rows: Observation[]): Producto[] {
   const vistos = new Map<string, Producto>();
@@ -26,10 +24,6 @@ function catalogo(rows: Observation[]): Producto[] {
   );
 }
 
-function leerPaquetes(texto: string): number {
-  return texto === "" ? 0 : Number(texto);
-}
-
 export function Comparador({ rows, date }: { rows: Observation[]; date: string }) {
   const productos = useMemo(() => catalogo(rows), [rows]);
   const [paquetes, setPaquetes] = useState<Record<string, string>>(() =>
@@ -40,38 +34,40 @@ export function Comparador({ rows, date }: { rows: Observation[]; date: string }
   const lectura = leerTraslado(traslado);
   const errorTraslado = lectura.ok ? null : lectura.mensaje;
 
+  const lecturas = useMemo(
+    () => productos.map(p => ({ p, lectura: leerPaquetes(paquetes[p.clave] ?? "0") })),
+    [productos, paquetes],
+  );
+  const hayCantidadInvalida = lecturas.some(l => !l.lectura.ok);
+
   const estado = useMemo<Estado>(() => {
-    const elegidos = productos.filter(p => leerPaquetes(paquetes[p.clave] ?? "0") > 0);
+    if (hayCantidadInvalida) return { tipo: "invalido", cantidad: true, traslado: !lectura.ok };
+    const elegidos = lecturas.flatMap(({ p, lectura: l }) =>
+      l.ok && l.paquetes > 0 ? [{ p, paquetes: l.paquetes }] : [],
+    );
     if (elegidos.length === 0) return { tipo: "vacia" };
-    if (!lectura.ok) return { tipo: "traslado-invalido" };
-    const items: Item[] = elegidos.map(p => ({
-      id: p.id, size: p.size, unit: p.unit,
-      quantity: leerPaquetes(paquetes[p.clave]) * p.size,
+    if (!lectura.ok) return { tipo: "invalido", cantidad: false, traslado: true };
+    const items: Item[] = elegidos.map(({ p, paquetes: n }) => ({
+      id: p.id, size: p.size, unit: p.unit, quantity: n * p.size,
     }));
     try {
       const comparacion = comparar(items, rows, date, lectura.centavos);
       return comparacion
-        ? { tipo: "listo", comparacion, productos: elegidos, centavos: lectura.centavos }
+        ? { tipo: "listo", comparacion, productos: elegidos.map(e => e.p), centavos: lectura.centavos }
         : { tipo: "sin-datos" };
     } catch (e) {
       if (e instanceof RangeError) return { tipo: "error" };
       throw e;
     }
-  }, [productos, paquetes, lectura, rows, date]);
+  }, [lecturas, hayCantidadInvalida, lectura, rows, date]);
 
   function cambiar(clave: string, valor: string) {
-    const limpio = valor.replace(/\D/g, "").replace(/^0+(?=\d)/, "").slice(0, 2);
-    setPaquetes(prev => ({ ...prev, [clave]: limpio }));
+    setPaquetes(prev => ({ ...prev, [clave]: valor }));
   }
 
-  function sumar(clave: string, delta: number) {
-    const actual = leerPaquetes(paquetes[clave] ?? "0");
+  function sumar(clave: string, actual: number, delta: number) {
     const nuevo = Math.min(MAX_PAQUETES, Math.max(0, actual + delta));
     setPaquetes(prev => ({ ...prev, [clave]: String(nuevo) }));
-  }
-
-  function normalizar(clave: string) {
-    if (paquetes[clave] === "") setPaquetes(prev => ({ ...prev, [clave]: "0" }));
   }
 
   return (
@@ -83,8 +79,9 @@ export function Comparador({ rows, date }: { rows: Observation[]; date: string }
             Elige cuántos paquetes de cada producto. Cada paquete trae la cantidad que dice su presentación.
           </p>
           <ul className="productos" aria-describedby="ayuda-canasta">
-            {productos.map(p => {
-              const n = leerPaquetes(paquetes[p.clave] ?? "0");
+            {lecturas.map(({ p, lectura: l }, i) => {
+              const n = l.ok ? l.paquetes : null;
+              const idError = `error-cantidad-${i}`;
               return (
                 <li key={p.clave} className="producto">
                   <div className="producto-nombre">
@@ -95,8 +92,8 @@ export function Comparador({ rows, date }: { rows: Observation[]; date: string }
                     <button
                       type="button" className="boton-cantidad"
                       aria-label={`Quitar un paquete de ${p.etiqueta}`}
-                      disabled={n <= 0}
-                      onClick={() => sumar(p.clave, -1)}
+                      disabled={n === null || n <= 0}
+                      onClick={() => n !== null && sumar(p.clave, n, -1)}
                     >
                       <span aria-hidden="true">−</span>
                     </button>
@@ -105,17 +102,23 @@ export function Comparador({ rows, date }: { rows: Observation[]; date: string }
                       aria-label={`Paquetes de ${p.etiqueta}`}
                       value={paquetes[p.clave] ?? "0"}
                       onChange={e => cambiar(p.clave, e.target.value)}
-                      onBlur={() => normalizar(p.clave)}
+                      aria-invalid={l.ok ? undefined : true}
+                      aria-describedby={l.ok ? undefined : idError}
                     />
                     <button
                       type="button" className="boton-cantidad"
                       aria-label={`Agregar un paquete de ${p.etiqueta}`}
-                      disabled={n >= MAX_PAQUETES}
-                      onClick={() => sumar(p.clave, 1)}
+                      disabled={n === null || n >= MAX_PAQUETES}
+                      onClick={() => n !== null && sumar(p.clave, n, 1)}
                     >
                       <span aria-hidden="true">+</span>
                     </button>
                   </div>
+                  {!l.ok && (
+                    <p className="error-campo error-producto" id={idError}>
+                      <strong>Revisa los paquetes de {p.etiqueta}:</strong> {l.mensaje}
+                    </p>
+                  )}
                 </li>
               );
             })}

@@ -123,12 +123,16 @@ export function Resultado({ estado, rows, date }: { estado: Estado; rows: Observ
     case "vacia":
       resumen = { titulo: "Tu canasta está vacía.", detalle: "Pon al menos un paquete para ver la comparación." };
       break;
-    case "traslado-invalido":
+    case "invalido": {
+      const que = estado.cantidad && estado.traslado
+        ? "las cantidades de paquetes y el traslado adicional"
+        : estado.cantidad ? "las cantidades de paquetes" : "el traslado adicional";
       resumen = {
         titulo: "Todavía no se puede comparar.",
-        detalle: "Corrige el traslado adicional para ver la comparación.",
+        detalle: `Corrige ${que} para ver la comparación. No se muestra ningún total mientras haya datos por corregir.`,
       };
       break;
+    }
     case "sin-datos":
       resumen = {
         titulo: "Esa combinación no está en la demostración.",
