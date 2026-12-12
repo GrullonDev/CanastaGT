@@ -1,0 +1,3 @@
+producto_id,producto,marca,presentacion_cantidad,presentacion_unidad,tienda_id,sucursal_id,canal,fecha_observacion,fecha_vencimiento,moneda,precio_centavos,disponibilidad,condicion,fuente
+arroz_demo_1000,Arroz de ejemplo,Marca ficticia,1000,g,comercio_demo_a,sucursal_demo,tienda,2026-12-12,2026-12-19,GTQ,1425,disponible,,sintetica
+arroz_demo_1000,Arroz de ejemplo,Marca ficticia,1000,g,comercio_demo_b,sucursal_demo,tienda,2026-12-12,2026-12-19,GTQ,1310,disponible,,sintetica
