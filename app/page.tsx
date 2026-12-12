@@ -1,11 +1,14 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { Comparador } from "../components/Comparador.tsx";
-import { filas } from "../components/fuente.ts";
 import { Aviso } from "../components/Aviso.tsx";
+import { parseCsv } from "../lib/engine.ts";
 
 // Fecha fija y visible: los datos son ficticios.
 const FECHA_COMPARACION = "2026-12-12";
 
 export default function Page() {
+  const filas = parseCsv(readFileSync(join(process.cwd(), "data", "piloto.csv"), "utf8"));
   return (
     <main className="pagina">
       <header className="encabezado">
