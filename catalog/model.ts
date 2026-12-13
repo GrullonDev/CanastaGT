@@ -35,7 +35,7 @@ export function validate(input: unknown, now = new Date()): { entry: Entry } | {
   const presentation = text("presentation", 120);
   const { storeId, price, observedOn } = values;
   if (storeId !== 1 && storeId !== 2) fields.storeId = "Elige un supermercado.";
-  const amount = typeof price === "string" && /^(\d{1,7})(?:[.,](\d{1,2}))?$/.exec(price);
+  const amount = typeof price === "string" && /^0*(\d{1,7})(?:[.,](\d{1,2}))?$/.exec(price);
   const priceCents = amount ? Number(amount[1]) * 100 + Number((amount[2] ?? "").padEnd(2, "0")) : 0;
   if (!priceCents) fields.price = "Ingresa de Q0.01 a Q9999999.99 sin separadores de miles.";
 
