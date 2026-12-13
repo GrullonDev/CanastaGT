@@ -1,7 +1,6 @@
 "use client";
 
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
-import { Aviso, Pie } from "../../components/Aviso.tsx";
 import { Icono } from "../../components/Icono.tsx";
 import { fechaCorta, formatoQ, plural } from "../../components/formato.ts";
 import { IconoCatalogo } from "./IconosCatalogo.tsx";
@@ -21,6 +20,7 @@ import {
   extraerCategorias,
   filtrarYOrdenarProductos,
   hoyEnGuatemala,
+  observarHoyGt,
   validarNuevoProducto,
 } from "./validacion.ts";
 
@@ -96,6 +96,15 @@ async function consultarCatalogo(signal?: AbortSignal): Promise<ResultadoConsult
   }
 }
 
+function AvisoLocal() {
+  return (
+    <span className="aviso">
+      <Icono nombre="info" />
+      Registros locales capturados a mano. No están publicados.
+    </span>
+  );
+}
+
 export default function Catalogo() {
   const [stores, setStores] = useState<Store[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
@@ -106,7 +115,19 @@ export default function Catalogo() {
   const [tiendaFiltro, setTiendaFiltro] = useState<number | null>(null);
   const [categoriaFiltro, setCategoriaFiltro] = useState("");
 
-  const [hoyGt] = useState(() => hoyEnGuatemala());
+  const [hoyGt, setHoyGt] = useState(() => hoyEnGuatemala());
+  useEffect(() => {
+    const cancelar = observarHoyGt(setHoyGt);
+    const actualizar = () => setHoyGt(hoyEnGuatemala());
+    window.addEventListener("focus", actualizar);
+    document.addEventListener("visibilitychange", actualizar);
+    return () => {
+      cancelar();
+      window.removeEventListener("focus", actualizar);
+      document.removeEventListener("visibilitychange", actualizar);
+    };
+  }, []);
+
   const [form, setForm] = useState<NuevoProductoInput>(() => ({
     storeId: "",
     name: "",
@@ -114,7 +135,7 @@ export default function Catalogo() {
     category: "",
     presentation: "",
     price: "",
-    observedOn: hoyEnGuatemala(),
+    observedOn: hoyGt,
   }));
   const [erroresCampo, setErroresCampo] = useState<Record<string, string>>({});
   const [errorGuardado, setErrorGuardado] = useState<string | null>(null);
@@ -247,7 +268,8 @@ export default function Catalogo() {
     setConfirmacion(null);
     setErrorGuardado(null);
 
-    const fechaLimite = hoyGt || hoyEnGuatemala();
+    const fechaLimite = hoyEnGuatemala();
+    setHoyGt(fechaLimite);
     const validacion = validarNuevoProducto(form, stores, fechaLimite);
     if (!validacion.ok) {
       setErroresCampo(validacion.errores);
@@ -357,7 +379,7 @@ export default function Catalogo() {
               CanastaGT
             </p>
             <div className={`${styles.avisoWrap} ${styles.avisoEscritorio}`}>
-              <Aviso />
+              <AvisoLocal />
             </div>
           </div>
           <h1 className={styles.titulo}>Catálogo de precios</h1>
@@ -896,7 +918,7 @@ export default function Catalogo() {
                   }}
                   type="date"
                   className={styles.campo}
-                  max={hoyGt || undefined}
+                  max={hoyGt}
                   value={form.observedOn}
                   onChange={e => actualizarCampo("observedOn", e.target.value)}
                   aria-invalid={erroresCampo.observedOn ? true : undefined}
@@ -927,7 +949,7 @@ export default function Catalogo() {
         </section>
 
         <div className={styles.pieWrap}>
-          <Pie />
+          <footer><AvisoLocal /></footer>
         </div>
       </main>
     </div>

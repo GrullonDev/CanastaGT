@@ -201,3 +201,17 @@ export function extraerCategorias(products: Product[]): string[] {
     a.localeCompare(b, "es-GT"),
   );
 }
+
+export function observarHoyGt(actualizar: (fecha: string) => void) {
+  let timer: ReturnType<typeof setTimeout>;
+  function programar() {
+    const ahora = new Date();
+    const hoy = hoyEnGuatemala(ahora);
+    actualizar(hoy);
+    // Guatemala usa UTC−06 todo el año. Recalcular al despertar si la pestaña estuvo suspendida.
+    const medianoche = Date.parse(hoy + "T00:00:00-06:00") + 86_400_000;
+    timer = setTimeout(programar, medianoche - ahora.getTime());
+  }
+  programar();
+  return () => clearTimeout(timer);
+}

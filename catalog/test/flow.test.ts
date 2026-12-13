@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { filtrarYOrdenarProductos, validarNuevoProducto } from "../../app/catalogo/validacion.ts";
+import { observarHoyGt, filtrarYOrdenarProductos, validarNuevoProducto } from "../../app/catalogo/validacion.ts";
 import { handle } from "../api.ts";
 import type { Entry, Product } from "../model.ts";
 
@@ -38,4 +38,36 @@ test("el formulario, la API y el filtro conservan tienda, presentación y centav
     assert.equal(visible[0].presentation, storeId + "00 g");
     assert.equal(visible[0].priceCents, storeId === 1 ? 1250 : 10);
   }
+});
+
+test("un formulario abierto cruza medianoche en Guatemala junto con la API", async t => {
+  t.mock.timers.enable({ apis: ["Date", "setTimeout"], now: Date.parse("2026-12-13T05:59:59Z") });
+  let max = "";
+  const cancelar = observarHoyGt(fecha => { max = fecha; });
+  t.after(cancelar);
+  const stores = [{ id: 1, name: "Uno" }, { id: 2, name: "Dos" }] as const;
+  const form = {
+    storeId: "1", category: "Prueba", name: "Café ficticio", brand: "Marca",
+    presentation: "500 g", price: "12,50", observedOn: "2026-12-13",
+  };
+  const original = { ...form };
+  const cliente = () => validarNuevoProducto(form, [...stores]);
+  const host = "127.0.0.1:3100";
+  const origin = "http://" + host;
+  const servidor = () => handle(new Request(origin + "/api/catalogo", {
+    method: "POST", headers: { host, origin, "content-type": "application/json" },
+    body: JSON.stringify({ ...form, storeId: 1 }),
+  }), { list: async () => [], save: async entry => ({ ...entry, id: "1" }) }, { CATALOG_PORT: "3100" });
+
+  assert.equal(max, "2026-12-12");
+  assert.equal(cliente().ok, false);
+  assert.equal((await servidor()).status, 400);
+  t.mock.timers.tick(1000);
+  assert.equal(max, "2026-12-13");
+  assert.equal(cliente().ok, true);
+  assert.equal((await servidor()).status, 201);
+  assert.deepEqual(form, original);
+  form.observedOn = "2026-12-14";
+  assert.equal(cliente().ok, false);
+  assert.equal((await servidor()).status, 400);
 });
