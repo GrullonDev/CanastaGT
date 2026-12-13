@@ -1,12 +1,12 @@
 @font-face {
   font-family: Instrument;
-  src: url(/fonts/instrument-sans-latin.woff2) format("woff2");
+  src: url(../public/fonts/instrument-sans-latin.woff2) format("woff2");
   font-weight: 400 700;
   font-display: swap;
 }
 @font-face {
   font-family: Wix;
-  src: url(/fonts/wix-madefor-display-latin.woff2) format("woff2");
+  src: url(../public/fonts/wix-madefor-display-latin.woff2) format("woff2");
   font-weight: 400 800;
   font-display: swap;
 }
