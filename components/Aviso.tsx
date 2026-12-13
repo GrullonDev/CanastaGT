@@ -1,12 +1,14 @@
-import { fechaLarga } from "./formato.ts";
+import { Icono } from "./Icono.tsx";
 
-export function Aviso({ fecha }: { fecha?: string }) {
+export function Aviso() {
+  return <span className="aviso"><Icono nombre="info" />Precios ficticios de demostración</span>;
+}
+
+export function Pie() {
   return (
-    <aside className="aviso" aria-label="Aviso sobre los datos">
-      <p>
-        <strong>Precios ficticios de demostración.</strong> No son precios de mercado ni de ninguna tienda real.
-      </p>
-      {fecha && <p>Fecha de comparación: {fechaLarga(fecha)}.</p>}
-    </aside>
+    <footer>
+      <Aviso />
+      <p>No son precios de mercado ni de ninguna tienda real.</p>
+    </footer>
   );
 }

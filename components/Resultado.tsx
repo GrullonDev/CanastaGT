@@ -1,7 +1,8 @@
-import { Fragment, type ReactNode } from "react";
+import { Fragment, useState, type ReactNode } from "react";
 import type { Comparison, Observation, Plan, Purchase } from "../lib/contract.ts";
+import { Icono } from "./Icono.tsx";
 import type { Estado } from "./tipos.ts";
-import { etiquetaDesdeId, fechaCorta, fechaLarga, formatoPorcentaje, formatoQ, plural, presentacion } from "./formato.ts";
+import { etiquetaDesdeId, fechaCorta, formatoPorcentaje, formatoQ, presentacion } from "./formato.ts";
 import { faltantesPorTienda, observacionUsada } from "./hechos.ts";
 
 // Montos hasta Q999,999.99: un solo texto sin corte (nowrap), así el árbol de
@@ -32,7 +33,7 @@ function conMontos(texto: string): ReactNode[] {
   );
 }
 
-type Resumen = { titulo: string; detalle: string };
+type Resumen = { insignia?: string; titulo: string; detalle: string };
 
 function resumir(c: Comparison, nProductos: number): Resumen {
   if (c.best === null) {
@@ -44,40 +45,42 @@ function resumir(c: Comparison, nProductos: number): Resumen {
   }
   if (c.single === null && c.split) {
     return {
-      titulo: "Conviene dividir la compra en dos tiendas.",
-      detalle: `Ninguna tienda tiene toda la canasta, así que no hay una compra en una sola tienda para comparar. El total de dividir es ${formatoQ(c.split.total)}, con traslado incluido. No calculamos ahorro ni porcentaje.`,
+      insignia: "Única opción: Dos tiendas",
+      titulo: `Total: ${formatoQ(c.split.total)}`,
+      detalle: `Solo al dividir la compra cubres toda la canasta, con ${formatoQ(c.split.travel)} de traslado incluido. No hay opción de una sola tienda para comparar.`,
     };
   }
   if (c.single && c.split === null) {
     return {
-      titulo: "Conviene comprar todo en una tienda.",
+      titulo: `Total: ${formatoQ(c.single.total)}`,
       detalle:
         nProductos === 1
           ? "Con un solo producto no hay nada que dividir entre dos tiendas."
           : "No hay una combinación de dos tiendas que cubra toda la canasta.",
     };
   }
+  if (!c.split || !c.single || c.netSavings === null) {
+    return { titulo: "No se pudo hacer la comparación.", detalle: "Revisa la canasta." };
+  }
+  const viaje = formatoQ(c.split.travel);
   const neto = c.netSavings;
-  if (c.best === "split" && neto !== null && neto > 0) {
-    const pct = c.savingsPercent !== null ? ` (${formatoPorcentaje(c.savingsPercent)})` : "";
+  if (neto > 0) {
+    const porcentaje = c.savingsPercent === null ? "" : ` Es ${formatoPorcentaje(c.savingsPercent)} menos que en una tienda.`;
     return {
-      titulo: "Conviene dividir la compra en dos tiendas.",
-      detalle: `Ahorras ${formatoQ(neto)}${pct} frente a comprar todo en una tienda, ya sumado el traslado adicional.`,
+      titulo: `Ahorras ${formatoQ(neto)}`,
+      detalle: `Comprando en dos tiendas, con ${viaje} de traslado incluido.${porcentaje}`,
     };
   }
   if (neto === 0) {
     return {
-      titulo: "Conviene comprar todo en una tienda.",
-      detalle: `Dividir la compra cuesta lo mismo (${formatoQ(c.single?.total ?? 0)}), así que no vale la pena el viaje extra.`,
+      titulo: `Empate en ${formatoQ(c.single.total)}`,
+      detalle: `Con ${viaje} de traslado pagas lo mismo. Conviene comprar todo en una tienda.`,
     };
   }
-  if (neto !== null && neto < 0) {
-    return {
-      titulo: "Conviene comprar todo en una tienda.",
-      detalle: `Dividir la compra cuesta ${formatoQ(-neto)} más que comprar todo en una tienda, ya sumado el traslado adicional.`,
-    };
-  }
-  return { titulo: "Esta es la mejor opción para tu canasta.", detalle: "" };
+  return {
+    titulo: `Ahorras ${formatoQ(-neto)} en una tienda`,
+    detalle: `Dividir la compra sale ${formatoQ(-neto)} más caro con ${viaje} de traslado incluido.`,
+  };
 }
 
 function porTienda(purchases: Purchase[]): [string, Purchase[]][] {
@@ -98,67 +101,89 @@ function Vigencia({ rows, compra, date }: { rows: Observation[]; compra: Purchas
 }
 
 function Opcion({
-  titulo, plan, recomendada, sinPlan, rows, date,
+  plan, doble = false, recomendada, abierta, alternar, rows, date, sinPlan,
 }: {
-  titulo: string; plan: Plan | null; recomendada: boolean; sinPlan: string; rows: Observation[]; date: string;
+  plan: Plan | null; doble?: boolean; recomendada: boolean; abierta: boolean;
+  alternar: () => void; rows: Observation[]; date: string; sinPlan?: string;
 }) {
+  const titulo = doble ? "Dos tiendas" : "Una tienda";
+  const id = doble ? "detalle-dos" : "detalle-una";
   return (
     <article className={`opcion${recomendada ? " recomendada" : ""}`}>
       <header className="opcion-cabeza">
-        <h3>{titulo}</h3>
-        {recomendada && <span className="insignia">Recomendada</span>}
+        <h3><Icono nombre={doble ? "store" : "storefront"} />{titulo}</h3>
+        {recomendada && <span className="insignia"><Icono nombre="check_circle" />Recomendada</span>}
       </header>
       {plan === null ? (
-        <p className="sin-plan">{sinPlan}</p>
+        <p>{sinPlan}</p>
       ) : (
         <>
-          {porTienda(plan.purchases).map(([tienda, compras]) => (
-            <section key={tienda} className="tienda" aria-label={etiquetaDesdeId(tienda)}>
-              <h4>{etiquetaDesdeId(tienda)}</h4>
-              <ul>
-                {compras.map(c => (
-                  <li key={`${c.id}|${c.size}|${c.unit}`}>
-                    <span className="linea">
-                      <span>
-                        {etiquetaDesdeId(c.id)} {presentacion(c.size, c.unit)} ×{" "}
-                        {plural(c.packages, "paquete", "paquetes")}
+          <div className="importe">
+            <strong><Monto texto={formatoQ(plan.total)} /></strong>
+            <span className="movil">
+              {doble ? conMontos(`Con ${formatoQ(plan.travel)} de traslado`) : "Sin traslado"}
+            </span>
+            <span className="amplio">
+              {doble ? conMontos(`Incluye ${formatoQ(plan.travel)} de traslado adicional.`)
+                : `Todo en ${etiquetaDesdeId(plan.purchases[0].store)}, sin traslado adicional.`}
+            </span>
+          </div>
+          <div className="desglose">
+            <button type="button" aria-expanded={abierta} aria-controls={id}
+              aria-label={`Detalle por tienda, ${titulo}`} onClick={alternar}>
+              Detalle por tienda <Icono nombre="expand_more" />
+            </button>
+          </div>
+          <div id={id} hidden={!abierta}>
+            {porTienda(plan.purchases).map(([tienda, compras]) => (
+              <section key={tienda} className="tienda" aria-label={etiquetaDesdeId(tienda)}>
+                <h4>{etiquetaDesdeId(tienda)}</h4>
+                <ul>
+                  {compras.map(c => (
+                    <li key={`${c.id}|${c.size}|${c.unit}`}>
+                      <span className="linea">
+                        <span>
+                          {etiquetaDesdeId(c.id)} · {presentacion(c.size, c.unit)} × {c.packages}
+                        </span>
+                        <span className="monto"><Monto texto={formatoQ(c.subtotal)} /></span>
                       </span>
-                      <span className="monto"><Monto texto={formatoQ(c.subtotal)} /></span>
-                    </span>
-                    <Vigencia rows={rows} compra={c} date={date} />
-                  </li>
-                ))}
-              </ul>
-              <p className="linea subtotal-tienda">
-                <span>Subtotal en {etiquetaDesdeId(tienda)}</span>
-                <span className="monto"><Monto texto={formatoQ(compras.reduce((s, c) => s + c.subtotal, 0))} /></span>
-              </p>
-            </section>
-          ))}
-          <dl className="totales">
-            <div className="linea"><dt>Subtotal</dt><dd className="monto"><Monto texto={formatoQ(plan.subtotal)} /></dd></div>
-            <div className="linea"><dt>Traslado adicional</dt><dd className="monto"><Monto texto={formatoQ(plan.travel)} /></dd></div>
-            <div className="linea total"><dt>Total</dt><dd className="monto"><Monto texto={formatoQ(plan.total)} /></dd></div>
-          </dl>
+                      <Vigencia rows={rows} compra={c} date={date} />
+                    </li>
+                  ))}
+                </ul>
+                <p className="linea subtotal-tienda">
+                  <span>Subtotal en {etiquetaDesdeId(tienda)}</span>
+                  <span className="monto"><Monto texto={formatoQ(compras.reduce((s, c) => s + c.subtotal, 0))} /></span>
+                </p>
+              </section>
+            ))}
+            <dl className="totales">
+              <div className="linea"><dt>Subtotal</dt><dd className="monto"><Monto texto={formatoQ(plan.subtotal)} /></dd></div>
+              <div className="linea"><dt>Traslado adicional</dt><dd className="monto"><Monto texto={formatoQ(plan.travel)} /></dd></div>
+              <div className="linea total"><dt>Total</dt><dd className="monto"><Monto texto={formatoQ(plan.total)} /></dd></div>
+            </dl>
+          </div>
         </>
       )}
     </article>
   );
 }
 
-export function Resultado({ estado, rows, date }: { estado: Estado; rows: Observation[]; date: string }) {
+export function Resultado({ estado, rows, date, productoInvalido }: { productoInvalido?: string; estado: Estado; rows: Observation[]; date: string }) {
+  const [una, cambiarUna] = useState(false);
+  const [dos, cambiarDos] = useState<boolean | null>(null);
   let resumen: Resumen;
   switch (estado.tipo) {
     case "vacia":
       resumen = { titulo: "Tu canasta está vacía.", detalle: "Pon al menos un paquete para ver la comparación." };
       break;
     case "invalido": {
-      const que = estado.cantidad && estado.traslado
-        ? "las cantidades de paquetes y el traslado adicional"
-        : estado.cantidad ? "las cantidades de paquetes" : "el traslado adicional";
+      const ambos = estado.cantidad && estado.traslado;
       resumen = {
-        titulo: "Todavía no se puede comparar.",
-        detalle: `Corrige ${que} para ver la comparación. No se muestra ningún total mientras haya datos por corregir.`,
+        insignia: ambos ? "Datos por corregir" : estado.cantidad ? "Cantidad inválida" : "Traslado inválido",
+        titulo: ambos ? "Revisa los datos" : estado.traslado ? "Revisa el traslado adicional"
+          : productoInvalido ? `Revisa la cantidad de ${productoInvalido}` : "Revisa las cantidades",
+        detalle: "Corrige los campos marcados para ver el total y la recomendación.",
       };
       break;
     }
@@ -182,29 +207,34 @@ export function Resultado({ estado, rows, date }: { estado: Estado; rows: Observ
   const listo = estado.tipo === "listo" ? estado : null;
   const c = listo?.comparacion;
   const faltantes = listo ? faltantesPorTienda(rows, listo.productos, date) : [];
-  const tono = !listo ? "aviso" : c?.best === null ? "aviso" : "bien";
+  const error = estado.tipo === "invalido" || estado.tipo === "error";
+  const recomienda = c?.best && c.single;
+  const tono = error ? "fallo" : recomienda ? "bien" : "neutro";
+  const abiertaDos = dos ?? !c?.single;
 
   return (
-    <section className="resultado" aria-labelledby="titulo-resultado">
-      <h2 id="titulo-resultado">Comparación</h2>
+    <section className="resultado" aria-label="Comparación">
       <div className={`resumen ${tono}`} role="status" aria-live="polite" aria-atomic="true">
-        <p className="resumen-titulo">{resumen.titulo}</p>
-        {resumen.detalle && <p>{conMontos(resumen.detalle)}</p>}
+        <span className="insignia">
+          <Icono nombre={error ? "error" : recomienda ? "check_circle" : "info"} />
+          {recomienda ? `Opción recomendada: ${c.best === "single" ? "Una tienda" : "Dos tiendas"}`
+            : resumen.insignia ?? "Comparación"}
+        </span>
+        <h2 className="resumen-titulo">{conMontos(resumen.titulo)}</h2>
+        <p>{conMontos(resumen.detalle)}</p>
       </div>
 
       {listo && c && c.best !== null && (
         <div className="opciones">
-          <Opcion
-            titulo="Una tienda" plan={c.single} recomendada={c.best === "single"} rows={rows} date={date}
-            sinPlan="Ninguna tienda tiene toda la canasta con precio vigente."
-          />
-          <Opcion
-            titulo="Hasta dos tiendas" plan={c.split} recomendada={c.best === "split"} rows={rows} date={date}
-            sinPlan={
-              listo.productos.length === 1
-                ? "Con un solo producto no hay nada que dividir."
-                : "No hay una combinación de dos tiendas que cubra toda la canasta."
-            }
+          {c.single && (
+            <Opcion plan={c.single} recomendada={c.best === "single"} rows={rows} date={date}
+              abierta={una} alternar={() => cambiarUna(!una)} />
+          )}
+          <Opcion doble plan={c.split} recomendada={!!c.single && c.best === "split"} rows={rows} date={date}
+            abierta={abiertaDos} alternar={() => cambiarDos(!abiertaDos)}
+            sinPlan={listo.productos.length === 1
+              ? "Con un solo producto no hay nada que dividir."
+              : "No hay una combinación de dos tiendas que cubra toda la canasta."}
           />
         </div>
       )}
@@ -227,10 +257,6 @@ export function Resultado({ estado, rows, date }: { estado: Estado; rows: Observ
           ))}
         </section>
       )}
-
-      <p className="aviso-pie">
-        Precios ficticios de demostración, no de mercado. Fecha de comparación: {fechaLarga(date)}.
-      </p>
     </section>
   );
 }
