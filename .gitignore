@@ -3,3 +3,8 @@
 .env.*
 data/raw/
 data/privado/
+
+node_modules/
+.next/
+next-env.d.ts
+*.tsbuildinfo

@@ -1,0 +1,19 @@
+{
+  "name": "canasta-gt",
+  "private": true,
+  "type": "module",
+  "engines": {"node": ">=24"},
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test test/*.test.ts"
+  },
+  "dependencies": {"next": "^16.0.0", "react": "^19.2.0", "react-dom": "^19.2.0"},
+  "devDependencies": {
+    "@types/node": "^26", "@types/react": "^19", "@types/react-dom": "^19",
+    "eslint": "^9", "eslint-config-next": "^16", "typescript": "^5.9"
+  }
+}

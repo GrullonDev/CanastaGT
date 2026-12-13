@@ -1,0 +1,5 @@
+producto_id,producto,marca,presentacion_cantidad,presentacion_unidad,tienda_id,sucursal_id,canal,fecha_observacion,fecha_vencimiento,moneda,precio_centavos,disponibilidad,condicion,fuente
+arroz,arroz,Marca ficticia,1000,g,tienda_demo_a,sede_demo,tienda,2026-12-12,2026-12-19,GTQ,15000,disponible,,sintetica
+frijol,frijol,Marca ficticia,500,g,tienda_demo_a,sede_demo,tienda,2026-12-12,2026-12-19,GTQ,15000,disponible,,sintetica
+arroz,arroz,Marca ficticia,1000,g,tienda_demo_b,sede_demo,tienda,2026-12-12,2026-12-19,GTQ,12500,disponible,,sintetica
+frijol,frijol,Marca ficticia,500,g,tienda_demo_b,sede_demo,tienda,2026-12-12,2026-12-19,GTQ,19000,disponible,,sintetica
