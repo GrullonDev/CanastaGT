@@ -210,6 +210,7 @@ h4 { font-size: 1rem; }
 .linea > :first-child { flex: 1 1 10rem; min-width: 0; }
 .monto { font-variant-numeric: tabular-nums; text-align: right; }
 /* Un monto no se parte a mitad del número: solo puede cortarse tras un separador de miles (<wbr>). */
+.monto-fijo { white-space: nowrap; }
 .monto-q { display: inline-block; max-width: 100%; }
 .vigencia { color: var(--texto-suave); font-size: 0.875rem; }
 .subtotal-tienda { color: var(--texto-suave); }

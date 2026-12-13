@@ -4,9 +4,12 @@ import type { Estado } from "./tipos.ts";
 import { etiquetaDesdeId, fechaCorta, fechaLarga, formatoPorcentaje, formatoQ, plural, presentacion } from "./formato.ts";
 import { faltantesPorTienda, observacionUsada } from "./hechos.ts";
 
-// Texto del monto con un posible corte solo después de cada separador de miles.
-// <wbr> no se lee ni se copia: el lector de pantalla recibe el monto entero.
+// Montos hasta Q999,999.99: un solo texto sin corte (nowrap), así el árbol de
+// accesibilidad lo entrega entero. Montos mayores: posible corte solo tras un
+// separador de miles con <wbr>; ahí el árbol puede entregarlos en partes
+// ("Q1,027," y "225.00"), un límite aceptado porque son montos irreales aquí.
 function Monto({ texto }: { texto: string }) {
+  if (texto.length <= "Q999,999.99".length) return <span className="monto-fijo">{texto}</span>;
   const partes = texto.split(",");
   // inline-block: el monto pasa entero a la línea siguiente si no cabe y solo
   // se corta en <wbr> cuando ni solo en una línea cabe.
