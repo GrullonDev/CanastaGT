@@ -7,9 +7,12 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint .",
+    "lint": "eslint . --ignore-pattern catalog/.next/ --ignore-pattern catalog/next-env.d.ts",
     "typecheck": "tsc --noEmit",
-    "test": "node --test test/*.test.ts"
+    "test": "node --test test/*.test.ts catalog/test/*.test.ts",
+    "catalogo:setup": "node catalog/setup.mjs",
+    "catalogo:migrate": "node --env-file=.env catalog/migrate.ts",
+    "catalogo": "npm run catalogo:migrate && node --env-file=.env catalog/start.mjs"
   },
   "dependencies": {"next": "^16.0.0", "react": "^19.2.0", "react-dom": "^19.2.0"},
   "devDependencies": {

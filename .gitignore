@@ -9,3 +9,4 @@ node_modules/
 next-env.d.ts
 *.tsbuildinfo
 out/
+!.env.example
