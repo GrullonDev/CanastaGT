@@ -1,13 +1,14 @@
 "use client";
 
-import { Aviso } from "../components/Aviso.tsx";
+import { Icono } from "../components/Icono.tsx";
+import { Aviso, Pie } from "../components/Aviso.tsx";
 
 export default function Error({ retry, reset }: { error: unknown; retry?: () => void; reset?: () => void }) {
   const volver = retry ?? reset;
   return (
     <main className="pagina">
       <header className="encabezado">
-        <p className="marca">CanastaGT</p>
+        <p className="marca"><Icono nombre="shopping_basket" />CanastaGT</p>
         <Aviso />
       </header>
       <section className="resumen aviso-estado" role="alert">
@@ -19,6 +20,7 @@ export default function Error({ retry, reset }: { error: unknown; retry?: () => 
           </button>
         )}
       </section>
+      <Pie />
     </main>
   );
 }

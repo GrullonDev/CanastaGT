@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import type { Item, Observation } from "../lib/contract.ts";
 import { comparar } from "./fuente.ts";
 import { MAX_PAQUETES, etiquetaDesdeId, leerPaquetes, leerTraslado, presentacion } from "./formato.ts";
+import { Icono } from "./Icono.tsx";
 import { Resultado } from "./Resultado.tsx";
 import type { Estado, Producto } from "./tipos.ts";
 
@@ -38,7 +39,8 @@ export function Comparador({ rows, date }: { rows: Observation[]; date: string }
     () => productos.map(p => ({ p, lectura: leerPaquetes(paquetes[p.clave] ?? "0") })),
     [productos, paquetes],
   );
-  const hayCantidadInvalida = lecturas.some(l => !l.lectura.ok);
+  const invalidos = lecturas.filter(l => !l.lectura.ok);
+  const hayCantidadInvalida = invalidos.length > 0;
 
   const estado = useMemo<Estado>(() => {
     if (hayCantidadInvalida) return { tipo: "invalido", cantidad: true, traslado: !lectura.ok };
@@ -76,7 +78,8 @@ export function Comparador({ rows, date }: { rows: Observation[]; date: string }
         <fieldset className="panel">
           <legend>Tu canasta</legend>
           <p className="ayuda" id="ayuda-canasta">
-            Elige cuántos paquetes de cada producto. Cada paquete trae la cantidad que dice su presentación.
+            <span className="movil">Cantidad en paquetes por producto.</span>
+            <span className="amplio">Ajusta la cantidad de paquetes que necesitas.</span>
           </p>
           <ul className="productos" aria-describedby="ayuda-canasta">
             {lecturas.map(({ p, lectura: l }, i) => {
@@ -85,8 +88,8 @@ export function Comparador({ rows, date }: { rows: Observation[]; date: string }
               return (
                 <li key={p.clave} className="producto">
                   <div className="producto-nombre">
-                    <span className="producto-titulo">{p.nombre}</span>
-                    <span className="producto-detalle">{presentacion(p.size, p.unit)} por paquete</span>
+                    <span className="producto-titulo">{p.nombre} · {presentacion(p.size, p.unit)}</span>
+                    <span className="producto-detalle"><span className="movil">Paquetes</span><span className="amplio">Cantidad en paquetes</span></span>
                   </div>
                   <div className="cantidad">
                     <button
@@ -95,7 +98,7 @@ export function Comparador({ rows, date }: { rows: Observation[]; date: string }
                       disabled={n === null || n <= 0}
                       onClick={() => n !== null && sumar(p.clave, n, -1)}
                     >
-                      <span aria-hidden="true">−</span>
+                      <Icono nombre="remove" />
                     </button>
                     <input
                       className="campo-cantidad" type="text" inputMode="numeric" autoComplete="off"
@@ -111,12 +114,12 @@ export function Comparador({ rows, date }: { rows: Observation[]; date: string }
                       disabled={n === null || n >= MAX_PAQUETES}
                       onClick={() => n !== null && sumar(p.clave, n, 1)}
                     >
-                      <span aria-hidden="true">+</span>
+                      <Icono nombre="add" />
                     </button>
                   </div>
                   {!l.ok && (
                     <p className="error-campo error-producto" id={idError}>
-                      <strong>Revisa los paquetes de {p.etiqueta}:</strong> {l.mensaje}
+                      <Icono nombre="error" /> {l.mensaje}
                     </p>
                   )}
                 </li>
@@ -126,10 +129,7 @@ export function Comparador({ rows, date }: { rows: Observation[]; date: string }
         </fieldset>
 
         <div className="panel">
-          <label className="etiqueta-campo" htmlFor="traslado">Traslado adicional (en quetzales)</label>
-          <p className="ayuda" id="ayuda-traslado">
-            Lo que costaría ir a una segunda tienda. Escribe 20, 20.00 o 20,00.
-          </p>
+          <label className="etiqueta-campo" htmlFor="traslado"><Icono nombre="directions_bus" />Traslado adicional (GTQ)</label>
           <div className="campo-moneda">
             <span className="prefijo" aria-hidden="true">Q</span>
             <input
@@ -140,15 +140,16 @@ export function Comparador({ rows, date }: { rows: Observation[]; date: string }
               aria-describedby={errorTraslado ? "ayuda-traslado error-traslado" : "ayuda-traslado"}
             />
           </div>
+          <p className="ayuda" id="ayuda-traslado">Lo que te cuesta ir a una segunda tienda</p>
           {errorTraslado && (
             <p className="error-campo" id="error-traslado">
-              <strong>Revisa este dato:</strong> {errorTraslado}
+              <Icono nombre="error" /> {errorTraslado}
             </p>
           )}
         </div>
       </div>
 
-      <Resultado estado={estado} rows={rows} date={date} />
+      <Resultado estado={estado} productoInvalido={invalidos.length === 1 ? invalidos[0].p.nombre : undefined} rows={rows} date={date} />
     </>
   );
 }
