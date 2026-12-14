@@ -96,7 +96,8 @@ try {
         assert.equal(await item.locator("a").getAttribute("href"), reference.source);
 
         await page.getByRole("button", { name: "Probar demo", exact: true }).click();
-        await page.getByText("Precios ficticios de demostración", { exact: false }).first().waitFor();
+        await page.getByRole("heading", { name: "¿Una tienda o dos?", exact: true }).waitFor();
+        assert.match(await page.innerText("main"), /Precios ficticios de demostración/);
         assert.doesNotMatch(await page.innerText("main"), /9,876\.54|Precio por confirmar/);
         assert.equal(reads.length, 1);
 
