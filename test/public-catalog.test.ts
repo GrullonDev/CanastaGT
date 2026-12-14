@@ -8,6 +8,11 @@ import assert from "node:assert/strict";
 import { fixture } from "../lib/storefront.ts";
 import { readPublicCatalog } from "../lib/public-catalog.ts";
 
+const reference = {
+  name: "Harina", brand: "Ejemplo", size: 500, unit: "g", price: 1234,
+  kind: "normal", condition: "", from: "2026-12-01", store: "Paiz", branch: "Sucursal de prueba",
+  source: "https://www.paiz.com.gt/ejemplo/p",
+};
 const today = "2026-12-13";
 const row = { ...fixture.rows[0], confirmed: true };
 const data = { ...fixture, rows: [row] };
@@ -79,6 +84,40 @@ test("no revive precios anteriores al vencer o faltar confirmación, disponibili
   }
 });
 
+test("una referencia histórica requiere aprobación, permiso, precio normal y fuente de su tienda", async () => {
+  const historical = { status: "ready", date: fixture.date, stores: fixture.stores, references: [reference] };
+  for (const change of [{ approved: false }, { reuseConfirmed: false }]) {
+    assert.equal((await read({ ...snapshot, data: historical, ...change })).status, "error");
+  }
+  for (const change of [
+    { price: 0 }, { from: "2026-12-13" }, { from: "2026-02-30" }, { branch: "" },
+    { kind: "promo" }, { condition: "2x1" }, { source: "javascript:alert(1)" },
+    { source: "blob:https://www.paiz.com.gt/ejemplo/p" },
+    { source: "https://www.paiz.com.gt.example.org/ejemplo/p" }, { store: "Walmart" },
+  ]) {
+    const result = await read({ ...snapshot, data: { ...historical, references: [{ ...reference, ...change }] } });
+    assert.equal(result.status, "error");
+  }
+  const result = await read({ ...snapshot, data: historical });
+  assert.equal(result.status, "ready");
+  assert.deepEqual(result.products, []);
+  assert.deepEqual(result.rows, []);
+  assert.equal(result.references?.[0].price, 1234);
+});
+
+test("las referencias no completan canastas ni convierten precios vencidos en ofertas", async () => {
+  const expired = { ...row, until: "2026-12-12" };
+  const result = await read({ ...snapshot, data: { ...data, rows: [expired], references: [reference] } });
+  assert.equal(result.status, "ready");
+  assert.deepEqual(result.rows, []);
+  assert.equal(result.references?.length, 1);
+  const mixed = await read({ ...snapshot, data: { ...data, references: [reference] } });
+  assert.equal(mixed.status, "ready");
+  assert.equal(mixed.rows.length, 1);
+  assert.equal(mixed.rows[0].price, row.price);
+  assert.equal(mixed.references?.length, 1);
+});
+
 test("la vista pública muestra las fechas observadas y no sustituye errores por ejemplos", async () => {
   const hooks = registerHooks({
     load(url, context, next) {
@@ -98,6 +137,20 @@ test("la vista pública muestra las fechas observadas y no sustituye errores por
     const html = render(await read({ ...snapshot, data: { ...data, rows } }));
     assert.match(html, /Observado el 11 dic 2026, 12 dic 2026/);
     assert.doesNotMatch(html, /Precios ficticios|datos ficticios/);
+    const history = render(await read({ ...snapshot, data: {
+      status: "ready", stores: fixture.stores, date: fixture.date, references: [reference],
+    } }));
+    assert.match(history, /Precios históricos de referencia/);
+    assert.match(history, /No confirman existencias ni ofertas vigentes/);
+    assert.match(history, /Harina · Ejemplo · 500 g/);
+    assert.match(history, /Paiz · Sucursal de prueba/);
+    assert.match(history, /Q12.34/);
+    assert.match(history, /dateTime="2026-12-01"/i);
+    assert.ok(history.includes(reference.source));
+    assert.doesNotMatch(history, /Tu canasta|Recomendada|Ahorras|Catálogo vacío|datos ficticios/);
+    const mixed = render(await read({ ...snapshot, data: { ...data, rows, references: [reference] } }));
+    assert.match(mixed, /Precios históricos de referencia/);
+    assert.match(mixed, /Tu canasta/);
     const failure = render(await read(null));
     assert.match(failure, /Reintentar/);
     assert.doesNotMatch(failure.replace(/<[^>]*>/g, ""), /Precios ficticios|Arroz|Q[0-9]/);

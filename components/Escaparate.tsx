@@ -3,7 +3,7 @@
 import { Fragment, useMemo, useState, type ReactNode } from "react";
 import type { Item, Observation, Plan } from "../lib/contract.ts";
 import { compare } from "../lib/engine.ts";
-import type { StorefrontState } from "../lib/storefront.ts";
+import type { ReferencePrice, StorefrontState } from "../lib/storefront.ts";
 import { Aviso, Pie } from "./Aviso.tsx";
 import { Icono } from "./Icono.tsx";
 import {
@@ -185,6 +185,31 @@ function DetalleOpcion({
   );
 }
 
+function Referencias({ prices }: { prices: ReferencePrice[] }) {
+  return (
+    <section className={styles.referencias} aria-labelledby="titulo-referencias">
+      <h2 id="titulo-referencias">Precios históricos de referencia</h2>
+      <p>Precios normales observados en la fecha indicada. No confirman existencias ni ofertas vigentes.
+        Estos precios no se usan para recomendar una canasta.</p>
+      <div className={styles.tiendasGrid}>
+        {prices.map(item => (
+          <article className={styles.tiendaCard} key={JSON.stringify([item.source, item.branch, item.from])}>
+            <div className={styles.tiendaCabeza}>
+              <h3>{item.name} · {item.brand} · {presentacion(item.size, item.unit)}</h3>
+              <strong className={styles.tiendaTotal}><Monto texto={formatoQ(item.price)} /></strong>
+            </div>
+            <p className={styles.ayuda}>{item.store} · {item.branch}</p>
+            <p className={styles.tiendaMeta}>
+              Observado el <time dateTime={item.from}>{fechaCorta(item.from)}</time>
+              {" · "}<a href={item.source} rel="noreferrer">Ver fuente en {item.store}</a>
+            </p>
+          </article>
+        ))}
+      </div>
+    </section>
+  );
+}
+
 export function Escaparate({ state, published = false, onRetry }: {
   state: StorefrontState;
   published?: boolean;
@@ -240,6 +265,19 @@ export function Escaparate({ state, published = false, onRetry }: {
           <div className={styles.pie}>
             {!published && <Pie />}
           </div>
+        </main>
+      </div>
+    );
+  }
+
+  if (published && state.references?.length && state.rows.length === 0) {
+    return (
+      <div className={styles.raiz}>
+        <main className={styles.pagina}>
+          <header className={styles.encabezado}>
+            <h1 className={styles.titulo}>CanastaGT</h1>
+          </header>
+          <Referencias prices={state.references} />
         </main>
       </div>
     );
@@ -632,6 +670,7 @@ function EscaparateListo({
           )}
         </div>
 
+        {published && !!state.references?.length && <Referencias prices={state.references} />}
         <div className={styles.pie}>
           {!published && <Pie />}
         </div>
