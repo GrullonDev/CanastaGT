@@ -57,3 +57,9 @@ La exportación habitual mantiene la demostración. Solo una compilación con `C
 La copia requiere `approved: true`, `reuseConfirmed: true` y `data` conforme a `StorefrontState` con estado `ready`. La fecha de la copia y las observaciones son fechas ISO de Guatemala. Cada precio normal debe tener `confirmed: true`, `available: true`, `condition: ""`, `price` en centavos enteros positivos, fecha de observación `from` y vigencia inclusiva `until`. La fecha de consulta se calcula en Guatemala. Si la observación más reciente no es elegible, el lector no recupera precios anteriores. No se infieren disponibilidad, vigencia ni confirmación. Las promociones se mantienen fuera de la copia.
 
 La prueba del emulador indicada arriba redirige la petición del lector al proyecto de demostración en loopback con datos sintéticos. La prueba de red simula una desconexión. El lector del navegador no administra datos.
+
+### Observaciones históricas
+
+La copia aprobada admite una lista opcional `data.references` independiente de `data.products` y `data.rows`. Cada referencia contiene `name`, `brand`, `size`, `unit`, `store`, `branch`, fecha ISO `from`, precio normal `price` en centavos, `kind: "normal"`, `condition: ""` y `source` con la URL HTTPS de la ficha de esa tienda. El nombre, marca, variante y presentación se revisan antes de incluirlos. Las referencias se muestran con su sucursal y fecha, sin afirmaciones de disponibilidad ni vigencia.
+
+Una copia que solo presenta referencias deja vacías las listas de productos y precios para recomendaciones. El lector admite su omisión por Realtime Database. Solo los precios de `data.rows` validados para la fecha de consulta pueden participar en una canasta. Ningún precio descartado pasa automáticamente a la lista histórica.

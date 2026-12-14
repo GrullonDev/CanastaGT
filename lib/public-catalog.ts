@@ -1,6 +1,6 @@
 import { esFechaValidaIso } from "../app/catalogo/validacion.ts";
 import type { Observation } from "./contract.ts";
-import { storeNames, type StorefrontState } from "./storefront.ts";
+import { storeNames, type ReferencePrice, type StorefrontState } from "./storefront.ts";
 
 const url = "https://canasta-gt-default-rtdb.firebaseio.com/catalog/public.json";
 type Product = Extract<StorefrontState, { status: "ready" }>["products"][number];
@@ -22,6 +22,35 @@ function positive(value: unknown): value is number {
   return typeof value === "number" && Number.isSafeInteger(value) && value > 0 && value <= 999_999_999;
 }
 
+const origins = new Map([
+  ["La Torre", "https://www.latorre.com.gt"],
+  ["Paiz", "https://www.paiz.com.gt"],
+  ["Walmart", "https://www.walmart.com.gt"],
+  ["Maxi Despensa", "https://www.maxidespensa.com.gt"],
+]);
+
+function parseReferences(values: unknown, date: string): ReferencePrice[] | null {
+  if (!Array.isArray(values)) return null;
+  const references: ReferencePrice[] = [];
+  const seen = new Set<string>();
+  for (const value of values) {
+    if (!record(value)) return null;
+    const { name, brand, size, unit, store, branch, from, price, source } = value;
+    if (!text(name) || !text(brand) || !positive(size) || !text(unit) ||
+        !text(store) || !text(branch) || !day(from) || from > date ||
+        !positive(price) || value.kind !== "normal" || value.condition !== "" ||
+        !text(source) || !URL.canParse(source)) return null;
+    const url = new URL(source);
+    if (url.protocol !== "https:" || url.origin !== origins.get(store) || url.username || url.password ||
+        url.search || url.hash || !url.pathname.endsWith("/p")) return null;
+    const key = JSON.stringify([name, brand, size, unit, store, branch, from]);
+    if (seen.has(key)) return null;
+    seen.add(key);
+    references.push({ name, brand, size, unit, store, branch, from, price, source: url.href });
+  }
+  return references;
+}
+
 function parseSnapshot(snapshot: unknown, today: string): StorefrontState {
   const error = { status: "error", message: invalid } as const;
   if (!record(snapshot) || snapshot.approved !== true || snapshot.reuseConfirmed !== true) return error;
@@ -33,6 +62,8 @@ function parseSnapshot(snapshot: unknown, today: string): StorefrontState {
       !storeNames.every(store => stores.includes(store))) return error;
 
   // Realtime Database omite las listas vacías al guardar JSON.
+  const references = parseReferences(data.references === undefined ? [] : data.references, data.date);
+  if (!references) return error;
   const products = data.products === undefined ? [] : data.products;
   const rows = data.rows === undefined ? [] : data.rows;
   if (!Array.isArray(products) || !Array.isArray(rows)) return error;
@@ -64,7 +95,7 @@ function parseSnapshot(snapshot: unknown, today: string): StorefrontState {
     });
   }
   const current = [...latest.values()].filter(row => row.available && !row.condition && row.until >= today);
-  return { status: "ready", date: today, stores, products: [...items.values()], rows: current };
+  return { status: "ready", date: today, stores, products: [...items.values()], rows: current, references };
 }
 
 export async function readPublicCatalog(today: string, request = fetch, signal?: AbortSignal): Promise<StorefrontState> {

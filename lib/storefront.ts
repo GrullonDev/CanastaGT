@@ -2,10 +2,15 @@ import type { Observation } from "./contract.ts";
 
 export const storeNames = ["La Torre", "Paiz", "Walmart", "Maxi Despensa"];
 
+export type ReferencePrice = {
+  name: string; brand: string; size: number; unit: string;
+  store: string; branch: string; from: string; price: number; source: string;
+};
+
 export type StorefrontState =
   | { status: "loading" }
   | { status: "error"; message: string }
-  | { status: "ready"; date: string; products: { id: string; name: string; brand: string; size: number; unit: string }[]; stores: string[]; rows: Observation[] };
+  | { status: "ready"; date: string; products: { id: string; name: string; brand: string; size: number; unit: string }[]; stores: string[]; rows: Observation[]; references?: ReferencePrice[] };
 
 const products = [
   { id: "arroz", name: "Arroz", brand: "Marca ficticia", size: 1000, unit: "g" },
