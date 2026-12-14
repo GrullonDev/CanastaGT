@@ -45,7 +45,7 @@ function conMontos(texto: string): ReactNode[] {
 type TiendaResumen = {
   store: string;
   total: number | null;
-  fechaObs: string | null;
+  fechas: string[];
   faltantes: string[];
 };
 
@@ -56,7 +56,7 @@ function resumirTienda(
   date: string,
 ): TiendaResumen {
   let total = 0;
-  let fechaObs: string | null = null;
+  const fechas = new Set<string>();
   const faltantes: string[] = [];
 
   for (const item of items) {
@@ -67,13 +67,13 @@ function resumirTienda(
     }
     const paquetes = Math.ceil(item.quantity / obs.size);
     total += paquetes * obs.price;
-    if (!fechaObs || obs.from > fechaObs) fechaObs = obs.from;
+    fechas.add(obs.from);
   }
 
   return {
     store,
     total: faltantes.length === 0 ? total : null,
-    fechaObs,
+    fechas: [...fechas].sort(),
     faltantes,
   };
 }
@@ -185,7 +185,11 @@ function DetalleOpcion({
   );
 }
 
-export function Escaparate({ state }: { state: StorefrontState }) {
+export function Escaparate({ state, published = false, onRetry }: {
+  state: StorefrontState;
+  published?: boolean;
+  onRetry?: () => void;
+}) {
   if (state.status === "loading") {
     return (
       <div className={styles.raiz}>
@@ -202,11 +206,11 @@ export function Escaparate({ state }: { state: StorefrontState }) {
               <Icono nombre="info" />
               Cargando
             </span>
-            <h2 className={styles.resumenTitulo}>Cargando precios de prueba…</h2>
+            <h2 className={styles.resumenTitulo}>{published ? "Cargando precios…" : "Cargando precios de prueba…"}</h2>
             <p>Estamos preparando la comparación entre supermercados.</p>
           </section>
           <div className={styles.pie}>
-            <Pie />
+            {!published && <Pie />}
           </div>
         </main>
       </div>
@@ -231,16 +235,17 @@ export function Escaparate({ state }: { state: StorefrontState }) {
             </span>
             <h2 className={styles.resumenTitulo}>No se pudo cargar el catálogo.</h2>
             <p>{state.message}</p>
+            {onRetry && <button type="button" onClick={onRetry}>Reintentar</button>}
           </section>
           <div className={styles.pie}>
-            <Pie />
+            {!published && <Pie />}
           </div>
         </main>
       </div>
     );
   }
 
-  if (state.products.length === 0) {
+  if (state.products.length === 0 || (published && state.rows.length === 0)) {
     return (
       <div className={styles.raiz}>
         <main className={styles.pagina}>
@@ -260,22 +265,23 @@ export function Escaparate({ state }: { state: StorefrontState }) {
               Catálogo vacío
             </span>
             <h2 className={styles.resumenTitulo}>No hay productos para comparar.</h2>
-            <p>Cuando se carguen productos ficticios de prueba podrás armar tu canasta.</p>
+            <p>{published ? "No hay precios vigentes y confirmados." : "Cuando se carguen productos ficticios de prueba podrás armar tu canasta."}</p>
           </section>
           <div className={styles.pie}>
-            <Pie />
+            {!published && <Pie />}
           </div>
         </main>
       </div>
     );
   }
 
-  return <EscaparateListo state={state} />;
+  return <EscaparateListo state={state} published={published} />;
 }
 
 function EscaparateListo({
-  state,
+  state, published,
 }: {
+  published: boolean;
   state: Extract<StorefrontState, { status: "ready" }>;
 }) {
   const [paquetes, setPaquetes] = useState<Record<string, string>>(() =>
@@ -459,7 +465,7 @@ function EscaparateListo({
             CanastaGT
           </p>
           <span className={styles.avisoEscritorio}>
-            <Aviso />
+            {published ? "Precios observados" : <Aviso />}
           </span>
           <time className={styles.fecha} dateTime={state.date}>
             {fechaCorta(state.date)}
@@ -469,7 +475,7 @@ function EscaparateListo({
 
         <div className={styles.entradas}>
           <fieldset className={styles.panel}>
-            <legend className={styles.etiquetaCampo}>Tu canasta (datos ficticios)</legend>
+            <legend className={styles.etiquetaCampo}>{published ? "Tu canasta" : "Tu canasta (datos ficticios)"}</legend>
             <p className={styles.ayuda}>Ajusta los paquetes que necesitas.</p>
             <ul className={styles.productos}>
               {lecturas.map(({ p, clave, lectura }, i) => {
@@ -594,8 +600,8 @@ function EscaparateListo({
                       )}
                     </div>
                     <p className={styles.tiendaMeta}>
-                      {t.total !== null && t.fechaObs
-                        ? `Observado el ${fechaCorta(t.fechaObs)}`
+                      {t.total !== null
+                        ? `Observado el ${t.fechas.map(fechaCorta).join(", ")}`
                         : `Falta: ${t.faltantes.join(", ")}`}
                     </p>
                   </article>
@@ -627,7 +633,7 @@ function EscaparateListo({
         </div>
 
         <div className={styles.pie}>
-          <Pie />
+          {!published && <Pie />}
         </div>
       </main>
     </div>

@@ -49,3 +49,11 @@ Para probar las reglas con datos ficticios, desde la raíz y con Firebase CLI y 
 
     GCLOUD_PROJECT=demo-canasta firebase emulators:exec --only database --project demo-canasta 'node scripts/firebase-qa.ts'
     python3 -B -m unittest discover -s scripts -q
+
+## Lector público de Pages
+
+La exportación habitual mantiene la demostración. Solo una compilación con `CANASTA_PUBLIC_CATALOG=1` selecciona el lector. No se configura esta variable en el workflow. El navegador solo solicita `GET https://canasta-gt-default-rtdb.firebaseio.com/catalog/public.json` sin credenciales, redirecciones ni caché. Al fallar permite reintentar y no muestra datos de demostración.
+
+La copia requiere `approved: true`, `reuseConfirmed: true` y `data` conforme a `StorefrontState` con estado `ready`. La fecha de la copia y las observaciones son fechas ISO de Guatemala. Cada precio normal debe tener `confirmed: true`, `available: true`, `condition: ""`, `price` en centavos enteros positivos, fecha de observación `from` y vigencia inclusiva `until`. La fecha de consulta se calcula en Guatemala. Si la observación más reciente no es elegible, el lector no recupera precios anteriores. No se infieren disponibilidad, vigencia ni confirmación. Las promociones se mantienen fuera de la copia.
+
+La prueba del emulador indicada arriba redirige la petición del lector al proyecto de demostración en loopback con datos sintéticos. La prueba de red simula una desconexión. El lector del navegador no administra datos.
