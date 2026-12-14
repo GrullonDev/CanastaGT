@@ -5,12 +5,12 @@ La app local corre por separado del comparador. Usa Node.js 24 o posterior, Podm
 ```sh
 npm ci
 npm run catalogo:setup
-# Edita CATALOG_STORE_1 y CATALOG_STORE_2 en .env si corresponde.
+# Edita CATALOG_STORE_1 a CATALOG_STORE_4 en .env si corresponde.
 podman compose -f compose.catalogo.yml up -d
 npm run catalogo
 ```
 
-Abre http://127.0.0.1:3100/. Guarda los productos manualmente. El catálogo empieza vacío. Los identificadores 1 y 2 son estables: cambiar el nombre de una tienda cambia la etiqueta de todas sus observaciones. No intercambies las etiquetas si deseas mantener la asociación. Las categorías son texto libre.
+Abre http://127.0.0.1:3100/. Guarda los productos manualmente. El catálogo empieza vacío. Los identificadores 1 a 4 corresponden por defecto a La Torre, Paiz, Walmart y Maxi Despensa. Se conserva la configuración existente de .env. Los identificadores son estables: cambiar el nombre de una tienda cambia la etiqueta de todas sus observaciones. No intercambies las etiquetas si deseas mantener la asociación. Las categorías son texto libre.
 
 El primer setup genera una contraseña aleatoria en .env y nunca sobrescribe ese archivo. No publiques .env. Conserva la misma contraseña y el mismo COMPOSE_PROJECT_NAME para reutilizar la base. CATALOG_DB_PORT y CATALOG_PORT controlan los puertos locales. La API usa el cliente psql de la imagen PostgreSQL 16 mediante Podman Compose. El cliente recibe la consulta y el parámetro por entrada estándar. No se instala un controlador adicional en la aplicación.
 
@@ -38,3 +38,14 @@ podman compose -f compose.catalogo.yml down
 ```
 
 La compilación `CANASTA_PAGES=1 npm run build` usa la app raíz y no necesita iniciar la base. No copies el directorio catalog al sitio estático.
+
+## Revisión privada y publicación
+
+Ejecuta `python3 -B scripts/revision.py /ruta/privada/canastagt-precios-revision-v5.csv` desde la raíz. El informe se imprime localmente. No escribe en PostgreSQL ni en Firebase. La cobertura cuenta tiendas distintas con precio normal por grupo marcado. Una coincidencia no acredita equivalencia, disponibilidad ni permiso de reutilización. Las filas promocionales se informan aparte. Verifica los EAN contra la fuente, conservando los ceros iniciales.
+
+Firebase Realtime Database reserva `/review` para borradores privados. Solo una operación administrativa puede escribir. El único nodo de lectura pública es `/catalog/public` cuando sus indicadores `approved` y `reuseConfirmed` son booleanos verdaderos. Su campo `data` contiene el estado listo de `lib/storefront.ts`. No incluyas notas de revisión ni borradores en ese nodo. Pages usa exclusivamente el ejemplo ficticio. Publicar datos reales requiere aprobación de Jorge y confirmación de reutilización.
+
+Para probar las reglas con datos ficticios, desde la raíz y con Firebase CLI y Java instalados:
+
+    GCLOUD_PROJECT=demo-canasta firebase emulators:exec --only database --project demo-canasta 'node scripts/firebase-qa.ts'
+    python3 -B -m unittest discover -s scripts -q
