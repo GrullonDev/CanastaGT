@@ -1,0 +1,61 @@
+.catalog {
+  max-width: 1120px;
+  margin: auto;
+  padding: 24px 16px;
+}
+
+.catalog header {
+  display: grid;
+  gap: 6px;
+  padding-bottom: 20px;
+  border-bottom: 1px solid var(--borde);
+}
+
+.catalog h1 {
+  margin-block: 6px;
+  font-size: clamp(1.65rem, 4vw, 2.25rem);
+}
+
+.catalog p:not(:global(.marca)) {
+  color: var(--secundario);
+  font-size: 1rem;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+  gap: 16px;
+  margin-top: 20px;
+}
+
+.grid article {
+  background: var(--papel);
+  padding: 16px;
+  border: 1px solid var(--borde);
+  border-radius: 16px;
+}
+
+.grid h2 {
+  margin-bottom: 4px;
+}
+
+.grid ul {
+  margin-top: 12px;
+}
+
+.grid li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 6px;
+  border-top: 1px solid var(--borde);
+  padding: 10px 0;
+}
+
+.grid span {
+  background: var(--aviso);
+  color: var(--sobre-aviso);
+  padding: 4px 10px;
+  border-radius: 12px;
+}

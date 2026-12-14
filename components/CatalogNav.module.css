@@ -1,0 +1,30 @@
+.nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  max-width: 1120px;
+  margin: auto;
+  padding: 12px 16px 0;
+}
+
+.nav a {
+  display: grid;
+  align-items: center;
+  min-height: 44px;
+  padding: 8px 12px;
+  color: var(--verde);
+  font-weight: 600;
+  text-underline-offset: 4px;
+}
+
+.nav a[aria-current] {
+  background: var(--verde);
+  color: var(--papel);
+  border-radius: 12px;
+  text-decoration: none;
+}
+
+.nav a:focus-visible {
+  outline: 3px solid var(--verde);
+  outline-offset: 3px;
+}
