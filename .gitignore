@@ -10,3 +10,6 @@ next-env.d.ts
 *.tsbuildinfo
 out/
 !.env.example
+canastagt-precios-revision-v5.csv
+.firebase/
+*-debug.log
