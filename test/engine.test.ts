@@ -79,13 +79,13 @@ test("validación de captura y dinero", () => {
   assert.throws(() => compare(items, rows, date, -1));
 });
 
-test("todas las coberturas de tres productos en tres tiendas", () => {
+test("todas las coberturas de tres productos en cuatro tiendas", () => {
   const basket = [...items, {...items[0], id: "otro"}];
-  const prices = [110, 200, 350, 390, 140, 210, 240, 470, 130];
+  const prices = [110, 200, 350, 390, 140, 210, 240, 470, 130, 180, 300, 100];
   const catalog = prices.map((price, i) => ({
-    ...rows[0], ...basket[Math.floor(i / 3)], price, store: String(i % 3),
+    ...rows[0], ...basket[Math.floor(i / 4)], price, store: String(i % 4),
   }));
-  for (let mask = 0; mask < 512; mask++) {
+  for (let mask = 0; mask < 4096; mask++) {
     const selected = catalog.filter((_, i) => mask & (1 << i));
     let single = Infinity, split = Infinity;
     for (const a of selected.filter(r => r.id === "arroz")) {
@@ -101,5 +101,22 @@ test("todas las coberturas de tres productos en tres tiendas", () => {
     const result = compare(basket, selected, date, 50);
     assert.equal(result.single?.total ?? Infinity, single);
     assert.equal(result.split?.total ?? Infinity, split);
+  }
+});
+
+test("las seis parejas cubren la canasta sin inventar una referencia individual", () => {
+  const lines = csv.trim().split("\n");
+  const four = parseCsv([...lines, lines[1].replace("demo_a", "demo_c"), lines[2].replace("demo_a", "demo_d")].join("\n"));
+  const stores = [...new Set(four.map(r => r.store))];
+  assert.equal(stores.length, 4);
+  for (const [i, a] of stores.entries()) {
+    for (const b of stores.slice(i + 1)) {
+      const offers = [{ ...rows[0], store: a }, { ...rows[1], store: b }];
+      const result = compare(items, offers, date, 100);
+      assert.equal(result.split?.total, 30100);
+      assert.equal(result.savingsPercent, null);
+      assert.equal(result.best, "split");
+      assert.equal(compare(items, [offers[0], { ...offers[1], size: 501 }], date, 0).best, null);
+    }
   }
 });

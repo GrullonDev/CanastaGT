@@ -20,7 +20,7 @@ test("el formulario, la API y el filtro conservan tienda, presentación y centav
   const env = { CATALOG_PORT: "3100", CATALOG_STORE_1: "Uno", CATALOG_STORE_2: "Dos" };
   const get = async () => (await handle(new Request(url, { headers }), db, env)).json();
   const { stores } = await get();
-  for (const storeId of ["1", "2"]) {
+  for (const storeId of ["1", "2", "3", "4"]) {
     const result = validarNuevoProducto({
       storeId, category: "Prueba", name: "Café ficticio", brand: "",
       presentation: storeId + "00 g", price: storeId === "1" ? "12,50" : "00000000.10",
@@ -32,7 +32,7 @@ test("el formulario, la API y el filtro conservan tienda, presentación y centav
     assert.equal(response.status, 201);
   }
   const { products } = await get();
-  for (const storeId of [1, 2]) {
+  for (const storeId of [1, 2, 3, 4]) {
     const visible = filtrarYOrdenarProductos(products, { storeId, busqueda: "CAFE", category: "Prueba" });
     assert.equal(visible.length, 1);
     assert.equal(visible[0].presentation, storeId + "00 g");

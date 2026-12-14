@@ -27,7 +27,7 @@ test("los centavos no pasan por precios de punto flotante", () => {
 
 test("rechaza entradas ambiguas y fechas futuras según Guatemala", () => {
   for (const [key, samples] of Object.entries({
-    storeId: [0, 3, "1", null], name: ["", "  ", "x".repeat(121), 7, "a\0b"],
+    storeId: [0, 5, 1.5, "1", null], name: ["", "  ", "x".repeat(121), 7, "a\0b"],
     brand: [false, "x".repeat(81)], category: ["", "x".repeat(81)],
     presentation: [" ", "x".repeat(121)],
     price: ["", " ", " 12", "1e3", "0", "-1", "0.00", "1,200.00", "1.200,00", "12.345", "10000000", 12],
@@ -41,9 +41,11 @@ test("rechaza entradas ambiguas y fechas futuras según Guatemala", () => {
   assert.equal(valid({ observedOn: "2026-01-01" }).observedOn, "2026-01-01");
 });
 
-test("dos nombres distintos, identificadores estables", () => {
+test("cuatro nombres distintos, identificadores estables", () => {
   assert.deepEqual(stores({ CATALOG_STORE_1: " Uno ", CATALOG_STORE_2: "Dos" }),
-    [{ id: 1, name: "Uno" }, { id: 2, name: "Dos" }]);
+    [{ id: 1, name: "Uno" }, { id: 2, name: "Dos" }, { id: 3, name: "Walmart" }, { id: 4, name: "Maxi Despensa" }]);
+  assert.deepEqual(stores({}).map(s => s.name), ["La Torre", "Paiz", "Walmart", "Maxi Despensa"]);
+  assert.throws(() => stores({ CATALOG_STORE_4: "paiz" }));
   assert.throws(() => stores({ CATALOG_STORE_1: " " }));
   assert.throws(() => stores({ CATALOG_STORE_1: "Úno", CATALOG_STORE_2: "uno" }));
 });
@@ -84,7 +86,7 @@ test("API distingue tiendas y presentaciones, sin datos iniciales", async () => 
     assert.equal((await response.json()).product.priceCents, 1250);
   }
   const result = await (await handle(request(), db, env)).json();
-  assert.equal(result.stores.length, 2);
+  assert.equal(result.stores.length, 4);
   assert.deepEqual(result.products.map((p: Product) => [p.storeId, p.presentation]),
     [[1, "100 g"], [2, "100 g"], [1, "200 g"]]);
 });
