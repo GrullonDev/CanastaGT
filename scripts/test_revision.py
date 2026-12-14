@@ -35,9 +35,45 @@ class Revision(unittest.TestCase):
 
     def test_coverage(self):
         stores = ["Paiz", "La Torre", "Walmart", "Maxi Despensa"]
-        summary = review([sample(supermercado=s, grupo_comparable=str(n)) for n in (2, 3, 4) for s in stores[:n]])
-        self.assertEqual(summary["grupos_con_precio_normal_por_numero_exacto_de_tiendas"], {2: 1, 3: 1, 4: 1})
-        self.assertEqual(summary["grupos_con_ean_compartido"], [["2", "3", "4"]])
+        for n in (2, 3, 4):
+            summary = review([sample(supermercado=s) for s in stores[:n]])
+            self.assertEqual(summary["grupos_con_precio_normal_por_numero_exacto_de_tiendas"],
+                             {k: int(k == n) for k in (2, 3, 4)})
+
+    def test_package_and_brand_mismatches(self):
+        for change in ({"presentacion": "500 g"}, {"marca": "Otra"}):
+            with self.subTest(change=change):
+                summary = review([sample(), sample(supermercado="La Torre", **change)])
+                self.assertEqual(summary["grupos_con_variantes_discrepantes"], ["uno"])
+                self.assertEqual(summary["grupos_con_precio_normal_por_numero_exacto_de_tiendas"][2], 0)
+
+    def test_conflicting_eans_in_one_group(self):
+        summary = review([sample(), sample(supermercado="La Torre", ean="96385074")])
+        self.assertEqual(summary["grupos_con_ean_discrepantes"], ["uno"])
+        self.assertEqual(summary["grupos_con_precio_normal_por_numero_exacto_de_tiendas"][2], 0)
+
+    def test_shared_ean(self):
+        summary = review([sample(grupo_comparable=g, supermercado=s)
+                          for g in ("uno", "dos") for s in ("Paiz", "La Torre")])
+        self.assertEqual(summary["observaciones"], 4)
+        self.assertEqual(summary["grupos_con_ean_compartido"], [["dos", "uno"]])
+        self.assertEqual(summary["grupos_con_precio_normal_por_numero_exacto_de_tiendas"][2], 0)
+
+    def test_conflicting_prices_exclude_only_the_unresolved_observation(self):
+        rows = [sample(), sample(precio_normal_gtq="2.00"), sample(supermercado="La Torre")]
+        for order in (rows, rows[::-1]):
+            summary = review(order)
+            self.assertEqual(summary["observaciones"], 3)
+            self.assertTrue(summary["revision_por_fila"]["precio_discrepante"])
+            self.assertEqual(summary["grupos_con_precio_normal_por_numero_exacto_de_tiendas"][2], 0)
+        summary = review(rows + [sample(supermercado="Walmart")])
+        self.assertEqual(summary["grupos_con_precio_normal_por_numero_exacto_de_tiendas"], {2: 1, 3: 0, 4: 0})
+
+    def test_price_pending_revalidation(self):
+        for brand, name in (("Maggi", "Cubito"), ("Quaker", "Avena")):
+            summary = review([sample(supermercado=s, marca=brand, nombre_producto=name)
+                              for s in ("Paiz", "La Torre", "Walmart")])
+            self.assertEqual(summary["grupos_con_precio_normal_por_numero_exacto_de_tiendas"][2], 1)
 
     def test_revalidation(self):
         summary = review([sample(marca="Maggi"), sample(supermercado="La Torre", marca="Quaker",

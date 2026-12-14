@@ -25,7 +25,8 @@ def valid_ean(code):
 def review(rows):
     issues = defaultdict(list)
     dates = Counter()
-    groups = defaultdict(set)
+    prices = defaultdict(set)
+    eligible_observations = set()
     variants = defaultdict(set)
     codes = defaultdict(set)
     by_store = {}
@@ -46,16 +47,19 @@ def review(rows):
             issues["duplicados"].append([seen[key], line])
             continue
         seen[key] = line
+        eligible = normal is not None
         try:
             if date.fromisoformat(day).isoformat() != day:
                 raise ValueError
             dates[day] += 1
         except ValueError:
             issues["fecha_invalida"].append(line)
+            eligible = False
         if not code:
             issues["sin_ean"].append(line)
         elif not valid_ean(code):
             issues["ean_dañado_o_ambiguo"].append(line)
+            eligible = False
         elif group:
             codes[code].add(group)
         if normal is None:
@@ -66,8 +70,10 @@ def review(rows):
                 issues["revisar_promocion"].append(line)
         if store == "Paiz" and "maggi" in name:
             issues["revalidar_maggi_paiz"].append(line)
+            eligible = False
         if store == "La Torre" and "quaker" in name and "avena" in name:
             issues["revalidar_avena_quaker_la_torre"].append(line)
+            eligible = False
         if "discrep" in row["notas_revision"].casefold():
             issues["discrepancia_anotada"].append(line)
         if store not in STORES:
@@ -84,21 +90,31 @@ def review(rows):
         else:
             by_store[observation] = (line, normal)
         if normal is not None:
-            groups[group].add(store)
+            prices[observation].add(normal)
+        if eligible:
+            eligible_observations.add(observation)
 
     group_codes = defaultdict(set)
     for code, labels in codes.items():
         for label in labels:
             group_codes[label].add(code)
+    mismatched = sorted(g for g, v in variants.items() if len(v) > 1)
+    conflicting_codes = sorted(g for g, v in group_codes.items() if len(v) > 1)
+    shared = [sorted(v) for v in codes.values() if len(v) > 1]
+    unresolved = set(mismatched + conflicting_codes).union(*shared)
+    groups = defaultdict(set)
+    for group, store, day in eligible_observations:
+        if group not in unresolved and len(prices[group, store, day]) == 1:
+            groups[group].add(store)
     return {
         "observaciones": count, "fechas": dates, "grupos_marcados": len(variants),
         "grupos_con_precio_normal_por_numero_exacto_de_tiendas": {
             n: sum(len(s) == n for s in groups.values()) for n in (2, 3, 4)
         },
         "filas_promocionales": promos, "revision_por_fila": issues,
-        "grupos_con_variantes_discrepantes": sorted(g for g, v in variants.items() if len(v) > 1),
-        "grupos_con_ean_discrepantes": sorted(g for g, v in group_codes.items() if len(v) > 1),
-        "grupos_con_ean_compartido": [sorted(v) for v in codes.values() if len(v) > 1],
+        "grupos_con_variantes_discrepantes": mismatched,
+        "grupos_con_ean_discrepantes": conflicting_codes,
+        "grupos_con_ean_compartido": shared,
         "publicados": 0,
     }
 
