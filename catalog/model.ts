@@ -1,5 +1,7 @@
+import { storeNames } from "../lib/storefront.ts";
+
 export type Entry = {
-  storeId: 1 | 2;
+  storeId: number;
   name: string;
   brand: string | null;
   category: string;
@@ -11,10 +13,10 @@ export type Entry = {
 export type Product = Entry & { id: string };
 
 export function stores(env: Record<string, string | undefined>) {
-  const names = [env.CATALOG_STORE_1 ?? "Supermercado A", env.CATALOG_STORE_2 ?? "Supermercado B"]
-    .map(name => name.trim());
-  if (names.some(name => !name) || names[0].localeCompare(names[1], "es", { sensitivity: "base" }) === 0) {
-    throw new Error("Configura dos supermercados con nombres distintos.");
+  const names = storeNames.map((name, i) => (env[`CATALOG_STORE_${i + 1}`] ?? name).trim());
+  if (names.some((name, i) => !name || names.slice(0, i).some(other =>
+    name.localeCompare(other, "es", { sensitivity: "base" }) === 0))) {
+    throw new Error("Configura supermercados con nombres distintos.");
   }
   return names.map((name, index) => ({ id: index + 1, name }));
 }
@@ -34,7 +36,7 @@ export function validate(input: unknown, now = new Date()): { entry: Entry } | {
   const category = text("category", 80);
   const presentation = text("presentation", 120);
   const { storeId, price, observedOn } = values;
-  if (storeId !== 1 && storeId !== 2) fields.storeId = "Elige un supermercado.";
+  if (typeof storeId !== "number" || !Number.isInteger(storeId) || storeId < 1 || storeId > storeNames.length) fields.storeId = "Elige un supermercado.";
   const amount = typeof price === "string" && /^0*(\d{1,7})(?:[.,](\d{1,2}))?$/.exec(price);
   const priceCents = amount ? Number(amount[1]) * 100 + Number((amount[2] ?? "").padEnd(2, "0")) : 0;
   if (!priceCents) fields.price = "Ingresa de Q0.01 a Q9999999.99 sin separadores de miles.";
@@ -46,6 +48,6 @@ export function validate(input: unknown, now = new Date()): { entry: Entry } | {
       !Number.isFinite(parsed.valueOf()) || parsed.toISOString().slice(0, 10) !== date) {
     fields.observedOn = "Elige una fecha válida que no sea futura.";
   }
-  if (Object.keys(fields).length || (storeId !== 1 && storeId !== 2)) return { fields };
+  if (Object.keys(fields).length || typeof storeId !== "number") return { fields };
   return { entry: { storeId, name, brand, category, presentation, priceCents, observedOn: date } };
 }

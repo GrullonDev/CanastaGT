@@ -45,7 +45,7 @@ export function parseCsv(csv: string): Observation[] {
     products.set(id, product);
     return { id, size, unit, store, price, from, until, available: stock === "disponible", condition };
   });
-  check(sites.size >= 2 && sites.size <= 3, "Se requieren dos o tres tiendas");
+  check(sites.size >= 2 && sites.size <= 4, "Se requieren entre dos y cuatro tiendas");
   return rows;
 }
 
@@ -60,7 +60,7 @@ export function compare(items: Item[], rows: Observation[], date: string, travel
     check(!!item.id && !!item.unit && positive(item.size) && positive(item.quantity));
   }
   const stores = [...new Set(rows.map(r => r.store))].sort();
-  check(stores.length <= 3);
+  check(stores.length <= 4);
   // Conservar la última observación incluso si retira una oferta anterior.
   const offers = stores.map(store => items.map(item => {
     let latest: Observation | undefined;
@@ -86,7 +86,7 @@ export function compare(items: Item[], rows: Observation[], date: string, travel
       offers.forEach((list, index) => {
         const purchase = list[i];
         const used = mask | (1 << index);
-        if (!purchase || used === 7) return;
+        if (!purchase || (used !== mask && (mask & (mask - 1)))) return;
         const subtotal = plan.subtotal + purchase.subtotal;
         const extra = (used & (used - 1)) ? travel : 0;
         const total = subtotal + extra;
