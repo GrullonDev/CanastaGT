@@ -79,14 +79,38 @@ try {
       }
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
       assert.doesNotMatch(await page.innerText("main"), /Recomendada|Ahorras/);
+      // El enlace del catálogo lleva a Inicio, no directamente a la demo.
+      reads.length = 0;
+      await page.getByRole("link", { name: "Comparador ficticio", exact: true }).click();
+      await page.waitForURL(base);
+      await page.getByRole("heading", { name: "Precios observados", exact: true }).waitFor();
+      await status.filter({ hasText: expected[scenario] }).waitFor({ timeout: 15000 });
+      assert.equal(reads.length, 1);
+      assert.doesNotMatch(await page.innerText("main"), /Precios ficticios de demostración|Recomendada|Ahorras/);
+
+      if (scenario === "approved") {
+        const item = page.locator("article").filter({ hasText: reference.brand })
+          .locator("li").filter({ hasText: reference.store });
+        assert.match(await item.innerText(), /Precio observado.*Q9,876\.54/);
+        assert.equal(await item.locator("time").getAttribute("datetime"), reference.from);
+        assert.equal(await item.locator("a").getAttribute("href"), reference.source);
+
+        await page.getByRole("button", { name: "Probar demo", exact: true }).click();
+        await page.getByText("Precios ficticios de demostración", { exact: false }).first().waitFor();
+        assert.doesNotMatch(await page.innerText("main"), /9,876\.54|Precio por confirmar/);
+        assert.equal(reads.length, 1);
+
+        await page.getByRole("button", { name: "Volver a precios observados", exact: true }).click();
+        await status.filter({ hasText: expected.approved }).waitFor({ timeout: 15000 });
+        assert.match(await item.innerText(), /Precio observado.*Q9,876\.54/);
+        assert.equal(reads.length, 2);
+      } else {
+        assert.doesNotMatch(await page.innerText("main"), /Q\s*\d/);
+      }
+
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
       console.log(width, scenario, "OK");
     }
-    reads.length = 0;
-    await page.getByText("Comparador ficticio", { exact: true }).click();
-    await page.waitForURL(base);
-    assert.match(await page.innerText("main"), /Precios ficticios de demostración/);
-    assert.doesNotMatch(await page.innerText("main"), /9,876\.54|Precio por confirmar/);
-    assert.deepEqual(reads, []);
     assert.deepEqual(failures, []);
     await page.close();
   }
