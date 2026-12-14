@@ -59,3 +59,25 @@
   padding: 4px 10px;
   border-radius: 12px;
 }
+
+.status {
+  margin-top: 16px;
+  color: var(--secundario);
+}
+
+.status button,
+.observed a {
+  color: var(--verde);
+  font-weight: 600;
+  padding-block: 8px;
+}
+
+.observed {
+  flex-basis: 100%;
+  line-height: 1.65;
+}
+
+.observed a {
+  display: inline-block;
+  text-underline-offset: 3px;
+}

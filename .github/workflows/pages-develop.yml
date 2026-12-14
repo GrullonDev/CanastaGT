@@ -33,6 +33,32 @@ jobs:
         with:
           path: out/
 
+  catalog-qa:
+    if: github.event_name == 'pull_request'
+    runs-on: macos-15
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+        env:
+          CANASTA_PAGES: '1'
+      - name: Chrome y emulador RTDB con datos sintéticos
+        env:
+          GCLOUD_PROJECT: demo-canasta
+        run: |
+          npm install --prefix "$RUNNER_TEMP/catalog-qa" --no-audit --no-fund firebase-tools@15.39.0 playwright-core@1.66.0
+          export NODE_PATH="$RUNNER_TEMP/catalog-qa/node_modules"
+          "$NODE_PATH/.bin/firebase" emulators:exec --only database --project demo-canasta 'node scripts/pages-catalog-qa.mjs'
+
   deploy:
     needs: build
     if: github.event_name == 'push' && github.ref == 'refs/heads/develop' && needs.build.result == 'success'

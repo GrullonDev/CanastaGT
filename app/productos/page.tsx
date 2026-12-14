@@ -1,11 +1,12 @@
 import { CatalogNav } from "../../components/CatalogNav.tsx";
 import { Icono } from "../../components/Icono.tsx";
+import { Products } from "./Products.tsx";
 import variants from "./variantes.json";
 import styles from "./productos.module.css";
 
 export const metadata = {
   title: "Catálogo de productos · CanastaGT",
-  description: "Productos y presentaciones por tienda en Guatemala. Precios por confirmar.",
+  description: "Productos y presentaciones por tienda en Guatemala. Referencias históricas por fecha de observación.",
 };
 
 export default function ProductsPage() {
@@ -19,22 +20,7 @@ export default function ProductsPage() {
           <p>{variants.length} productos y variantes. La lista de tiendas no garantiza existencias.</p>
           <p>Estos productos no se incluyen en las canastas ni en los cálculos de ahorro del comparador ficticio.</p>
         </header>
-        <section className={styles.grid} aria-label="Productos y variantes">
-          {variants.map(({ name, presentation, stores }) => (
-            <article key={name + presentation}>
-              <h2>{name}</h2>
-              <p>{presentation}</p>
-              <ul>
-                {stores.map(store => (
-                  <li key={store}>
-                    <strong>{store}</strong>
-                    <span>Precio por confirmar</span>
-                  </li>
-                ))}
-              </ul>
-            </article>
-          ))}
-        </section>
+        <Products readPrices={process.env.CANASTA_PAGES === "1"} />
       </main>
     </>
   );

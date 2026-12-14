@@ -449,3 +449,15 @@
     text-align: right;
   }
 }
+
+.referencias {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: 12px;
+}
+
+.referencias a {
+  color: var(--verde, #004526);
+  display: inline-block;
+  padding-block: 6px;
+}

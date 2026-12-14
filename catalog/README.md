@@ -52,8 +52,22 @@ Para probar las reglas con datos ficticios, desde la raíz y con Firebase CLI y 
 
 ## Lector público de Pages
 
-La exportación habitual mantiene la demostración. Solo una compilación con `CANASTA_PUBLIC_CATALOG=1` selecciona el lector. No se configura esta variable en el workflow. El navegador solo solicita `GET https://canasta-gt-default-rtdb.firebaseio.com/catalog/public.json` sin credenciales, redirecciones ni caché. Al fallar permite reintentar y no muestra datos de demostración.
+La portada mantiene la demostración. Solo una compilación con `CANASTA_PUBLIC_CATALOG=1` selecciona el lector de la portada. No se configura esta variable en el workflow. El navegador solo solicita `GET https://canasta-gt-default-rtdb.firebaseio.com/catalog/public.json` sin credenciales, redirecciones ni caché. Al fallar permite reintentar y no muestra datos de demostración.
 
 La copia requiere `approved: true`, `reuseConfirmed: true` y `data` conforme a `StorefrontState` con estado `ready`. La fecha de la copia y las observaciones son fechas ISO de Guatemala. Cada precio normal debe tener `confirmed: true`, `available: true`, `condition: ""`, `price` en centavos enteros positivos, fecha de observación `from` y vigencia inclusiva `until`. La fecha de consulta se calcula en Guatemala. Si la observación más reciente no es elegible, el lector no recupera precios anteriores. No se infieren disponibilidad, vigencia ni confirmación. Las promociones se mantienen fuera de la copia.
 
 La prueba del emulador indicada arriba redirige la petición del lector al proyecto de demostración en loopback con datos sintéticos. La prueba de red simula una desconexión. El lector del navegador no administra datos.
+
+### Observaciones históricas
+
+La copia aprobada admite una lista opcional `data.references` independiente de `data.products` y `data.rows`. Cada referencia contiene `name`, `brand`, `size`, `unit`, `store`, `branch`, fecha ISO `from`, precio normal `price` en centavos, `kind: "normal"`, `condition: ""` y `source` con la URL HTTPS de la ficha de esa tienda. El nombre, marca, variante y presentación se revisan antes de incluirlos. Las referencias se muestran con su sucursal y fecha, sin afirmaciones de disponibilidad ni vigencia.
+
+Una copia que solo presenta referencias deja vacías las listas de productos y precios para recomendaciones. El lector admite su omisión por Realtime Database. Solo los precios de `data.rows` validados para la fecha de consulta pueden participar en una canasta. Ningún precio descartado pasa automáticamente a la lista histórica.
+
+### Catálogo de productos en Pages
+
+El workflow de Pages define `CANASTA_PAGES=1` al compilar. `app/productos/page.tsx` lee esa variable y activa en el navegador la consulta anónima a `/catalog/public.json` de la instancia configurada. La portada conserva su comparador ficticio. No se requiere ninguna credencial ni otra variable. La ruta publicada es `/CanastaGT/productos.html`.
+
+El listado estático conserva todas las variantes y tiendas. Solo se muestra una referencia cuando existe una única coincidencia entre tienda, nombre completo (nombre y marca separados por un espacio) y presentación (cantidad y unidad). Ninguna referencia se incorpora a la canasta. Sin autorización, en caso de error o ante una respuesta vacía, se conserva el texto «Precio por confirmar». No hay precios reales en el build.
+
+Las pruebas de Chrome en macOS usan la exportación y el emulador local del proyecto demo-canasta. Se intercepta la solicitud del navegador y se entrega la respuesta anónima del emulador. Los datos son sintéticos. El trabajo catalog-qa solo corre en pull requests y no despliega.
