@@ -22,7 +22,10 @@ test("quince combinaciones completas, cuatro paradas ganan y un centavo decide",
     assert.equal(p.total, 10 * p.stops.length + 100 * (4 - p.stops.length));
   }
   assert.equal(result.best?.balance, 0);
-  assert.equal(planBudget(39, basket, prices, fares).best?.balance, -1);
+  assert.equal(result.decision, "dentro-del-presupuesto");
+  const over = planBudget(39, basket, prices, fares);
+  assert.equal(over.best?.balance, -1);
+  assert.equal(over.decision, "presupuesto-insuficiente");
 });
 
 test("transporte cambia ganador, conserva orden y desempata por paradas", () => {
@@ -75,4 +78,42 @@ test("snapshot público con referencias únicamente conserva fuente y fecha hist
   assert.equal(result.basis, "estimaciones-históricas");
   assert.equal(result.best?.allocations[0].source, ref.source);
   assert.equal(result.best?.allocations[0].from, ref.from);
+});
+
+test("una tarifa pendiente solo impide decidir si el subtotal aún cabe", () => {
+  const result = planBudget(40, basket, prices, [fares[6]]);
+  assert.equal(result.decision, "falta-transporte");
+  assert.equal(result.best?.total, 130);
+  assert.equal(result.best?.balance, -90);
+  assert.equal(planBudget(39, basket, prices, [fares[6]]).decision, "presupuesto-insuficiente");
+  assert.equal(planBudget(39, basket, prices, []).decision, "presupuesto-insuficiente");
+  assert.equal(planBudget(130, basket, prices, [fares[6]]).decision, "dentro-del-presupuesto");
+});
+
+test("una cadena con sucursales ambiguas queda excluida de todos los planes", () => {
+  const conflict = { ...prices[0], branch: "Otra" };
+  const refs = [...prices.slice(0, 8), conflict];
+  const result = planBudget(500, basket, refs, fares);
+  assert.deepEqual(result.ambiguousStores, [storeNames[0]]);
+  assert.deepEqual(result.missingIds, []);
+  assert.deepEqual(result.ranked.map(plan => plan.stops), [[storeNames[1]]]);
+  assert.deepEqual(planBudget(500, basket, refs, []).unavailable.map(p => p.stops), [[storeNames[1]]]);
+  const incomplete = planBudget(500, basket, [...prices.slice(0, 7), conflict], fares);
+  assert.deepEqual(incomplete.ambiguousStores, [storeNames[0]]);
+  assert.deepEqual(incomplete.missingIds, ["3"]);
+  assert.equal(incomplete.decision, "canasta-incompleta");
+  assert.equal(incomplete.best, null);
+});
+
+test("presentaciones fraccionarias conservan su identidad exacta", () => {
+  const ref = { ...prices[0], size: 2.5, unit: "kg" };
+  const other = { ...ref, id: "otro", size: 2.25, price: 1 };
+  const result = planBudget(10, [basket[0]], [other, ref], fares);
+  assert.equal(result.best?.allocations[0].size, 2.5);
+  assert.equal(result.best?.total, 10);
+  assert.throws(() => planBudget(10, [basket[0]], [ref, { ...other, id: ref.id }], fares));
+  for (const size of [0, -1, Infinity, NaN]) {
+    assert.throws(() => planBudget(10, [basket[0]], [{ ...ref, size }], fares));
+  }
+  assert.throws(() => planBudget(10, [basket[0]], [{ ...ref, price: 1.5 }], fares));
 });

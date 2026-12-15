@@ -44,23 +44,30 @@ export function planBudget(budget: number, basket: Selection[], approvedPrices: 
   const variants = new Map<string, string>();
   const latest = new Map<string, Price>();
   const branches = new Map<string, string>();
+  const ambiguous = new Set<string>();
   const seen = new Set<string>();
   for (const p of approvedPrices) {
     integer(p.price, 1);
-    integer(p.size, 1);
+    check(Number.isFinite(p.size) && p.size > 0, "Tamaño inválido");
     check([p.id, p.name, p.brand, p.unit, p.branch, p.source].every(v => v?.trim()) &&
       storeNames.includes(p.store) && esFechaValidaIso(p.from), "Referencia inválida");
     check(!variants.has(p.id) || variants.get(p.id) === identity(p), "Variante ambigua");
     variants.set(p.id, identity(p));
     if (!ids.has(p.id)) continue;
-    check(!branches.has(p.store) || branches.get(p.store) === p.branch, "Sucursal ambigua");
+    if (branches.has(p.store) && branches.get(p.store) !== p.branch) ambiguous.add(p.store);
     branches.set(p.store, p.branch);
     const key = JSON.stringify([p.id, p.store]);
-    const dated = JSON.stringify([key, p.from]);
+    const dated = JSON.stringify([key, p.branch, p.from]);
     check(!seen.has(dated), "Observación ambigua");
     seen.add(dated);
     if ((latest.get(key)?.from ?? "") < p.from) latest.set(key, p);
   }
+
+  for (const [key, price] of latest) {
+    if (ambiguous.has(price.store)) latest.delete(key);
+  }
+  const covered = new Set([...latest.values()].map(p => p.id));
+  const missingIds = [...ids].filter(id => !covered.has(id));
 
   const bit = (store: string) => 1 << storeNames.indexOf(store);
   const quotes = new Map<number, Fare[]>();
@@ -109,8 +116,11 @@ export function planBudget(budget: number, basket: Selection[], approvedPrices: 
   ranked.sort((a, b) => a.total - b.total || a.stops.length - b.stops.length ||
     JSON.stringify(a.stops).localeCompare(JSON.stringify(b.stops), "es"));
   const best = ranked[0] ?? null;
+  let decision = "canasta-incompleta";
+  if (best && best.balance >= 0) decision = "dentro-del-presupuesto";
+  else if (unavailable.some(plan => plan.subtotal <= budget)) decision = "falta-transporte";
+  else if (best || unavailable.length) decision = "presupuesto-insuficiente";
   return { basis: "estimaciones-históricas" as const, budget, ranked, unavailable, best,
-    decision: best ? (best.balance >= 0 ? "dentro-del-presupuesto" : "presupuesto-insuficiente") :
-      unavailable.length ? "falta-transporte" : "canasta-incompleta",
+    decision, missingIds, ambiguousStores: storeNames.filter(store => ambiguous.has(store)),
     scope: "Planes con costo total conocido" };
 }
