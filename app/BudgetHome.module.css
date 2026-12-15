@@ -1,0 +1,15 @@
+.home, .secondary { max-width: 70rem; margin: auto; padding: 1.5rem clamp(1rem, 4vw, 3rem); }
+.home { display: grid; gap: 1.5rem; }
+.home header { max-width: 45rem; }
+.home h1 { font-size: clamp(2rem, 5vw, 3.25rem); color: var(--verde); margin-bottom: .5rem; }
+.inputs, .plans { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr)); align-items: start; gap: 1rem; }
+.card { background: var(--papel); border: 1px solid var(--borde); border-radius: 1rem; padding: 1.25rem; display: grid; gap: .8rem; }
+.card label { display: flex; align-items: center; gap: .8rem; min-height: 2.75rem; }
+.card input:not([type=checkbox]) { margin-left: auto; width: 8rem; max-width: 45%; padding: .55rem; }
+.card input[type=checkbox] { width: 1.3rem; height: 1.3rem; accent-color: var(--verde); }
+.card small { display: block; color: var(--secundario); }
+.card a { color: var(--verde); }
+.card li { padding-block: .5rem; border-bottom: 1px solid var(--borde); }
+.card h4 { margin: 0; }
+.results { display: grid; gap: 1rem; }
+.secondary button { padding-inline: 1rem; }

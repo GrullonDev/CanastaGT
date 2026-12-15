@@ -1,31 +1,56 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Escaparate } from "../components/Escaparate.tsx";
+import { BudgetBasket } from "../components/BudgetBasket.tsx";
+import { historicalPrices } from "../lib/budget-planner.ts";
+import { readPublicCatalog } from "../lib/public-catalog.ts";
 import { fixture } from "../lib/storefront.ts";
-import { Products } from "./productos/Products.tsx";
-import styles from "./productos/productos.module.css";
+import { hoyEnGuatemala } from "./catalogo/validacion.ts";
+import styles from "./BudgetHome.module.css";
+
+type Catalog = { status: "loading" } | { status: "error"; message: string }
+  | { status: "ready"; prices: ReturnType<typeof historicalPrices> };
 
 export function PagesHome() {
-    const [showDemo, setShowDemo] = useState(false);
+  const [demo, setDemo] = useState(false);
+  const [catalog, setCatalog] = useState<Catalog>({ status: "loading" });
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    const controller = new AbortController();
+    async function load() {
+      const result = await readPublicCatalog(hoyEnGuatemala(), fetch, controller.signal);
+      if (controller.signal.aborted) return;
+      if (result.status === "ready") {
+        try {
+          setCatalog({ status: "ready", prices: historicalPrices(result) });
+        } catch {
+          setCatalog({ status: "error", message: "Las variantes publicadas son ambiguas." });
+        }
+      } else setCatalog(result);
+    }
+    void load();
+    return () => controller.abort();
+  }, [attempt]);
 
-    return (
-        <>
-            <div className={styles.catalog}>
-                <button type="button" onClick={() => setShowDemo(value => !value)}>
-                    {showDemo ? "Volver a precios observados" : "Probar demo"}
-                </button>
-            </div>
-            {showDemo ? (
-                <Escaparate state={fixture} />
-            ) : (
-                <main className={styles.catalog}>
-                    <header>
-                        <h1>Precios observados</h1>
-                    </header>
-                    <Products readPrices={true} />
-                </main>
-            )}
-        </>
-    );
+  return <>
+    <div hidden={demo}>
+      <main className={styles.home}>
+        <header><h1>Arma tu canasta</h1>
+          <p>Compara tu presupuesto con precios históricos y el costo de tu recorrido.
+            Las estimaciones no garantizan precios vigentes ni existencias.</p>
+        </header>
+        {catalog.status === "loading" && <p role="status">Consultando precios observados…</p>}
+        {catalog.status === "error" && <div role="status">{catalog.message}{" "}
+          <button onClick={() => { setCatalog({ status: "loading" }); setAttempt(n => n + 1); }}>Reintentar</button></div>}
+        {catalog.status === "ready" && (catalog.prices.length
+          ? <BudgetBasket prices={catalog.prices} />
+          : <p role="status">No hay precios históricos publicados para armar una canasta.</p>)}
+      </main>
+    </div>
+    {demo && <Escaparate state={fixture} />}
+    <div className={styles.secondary}><button onClick={() => setDemo(!demo)}>
+      {demo ? "Volver a mi canasta" : "Demo ficticia"}
+    </button></div>
+  </>;
 }

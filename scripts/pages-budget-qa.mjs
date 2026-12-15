@@ -1,0 +1,138 @@
+import assert from "node:assert/strict";
+import { createRequire } from "node:module";
+import { resolve, sep } from "node:path";
+
+const { chromium } = createRequire(import.meta.url)("playwright-core");
+const base = "https://grullondev.github.io/CanastaGT/";
+const endpoint = "https://canasta-gt-default-rtdb.firebaseio.com/catalog/public.json";
+const stores = ["La Torre", "Paiz", "Walmart", "Maxi Despensa"];
+const hosts = ["latorre", "paiz", "walmart", "maxidespensa"];
+const references = stores.map((store, i) => ({
+  name: "Harina", brand: "Ejemplo", size: (i + 1) * 100, unit: "g", store,
+  branch: "Central", from: "2025-01-02", price: 100, kind: "normal", condition: "",
+  source: `https://www.${hosts[i]}.com.gt/sintetico-${i}/p`,
+}));
+const alternative = { ...references[0], store: "Paiz", source: references[1].source, price: 50 };
+const unknown = "No podemos calcular el traslado de este recorrido en este momento";
+const browser = await chromium.launch({ channel: "chrome", headless: true });
+try {
+  console.log("Chrome", browser.version());
+  for (const [width, height] of [[390, 844], [1440, 1000]]) {
+    const page = await browser.newPage({ viewport: { width, height }, isMobile: width === 390, serviceWorkers: "block" });
+    page.setDefaultTimeout(7000);
+    const failures = [];
+    page.on("pageerror", error => failures.push(error.message));
+    let scenario = "approved";
+    let release;
+    const loading = new Promise(done => { release = done; });
+    await page.route("**/*", async route => {
+      const request = route.request();
+      if (request.url() === endpoint) {
+        assert.equal(request.method(), "GET");
+        assert.equal(request.headers().authorization, undefined);
+        await loading;
+        if (scenario === "error") return route.abort("failed");
+        return route.fulfill({ json: { approved: true, reuseConfirmed: true, data: {
+          status: "ready", stores, date: "2025-01-03",
+          references: scenario === "approved" ? [...references, alternative] :
+            scenario === "four" ? references : [],
+        } }, headers: { "Access-Control-Allow-Origin": "*" } });
+      }
+      if (!request.url().startsWith(base)) {
+        failures.push(request.url());
+        return route.abort();
+      }
+      const file = resolve("out", new URL(request.url()).pathname.slice("/CanastaGT/".length) || "index.html");
+      assert.ok(file.startsWith(resolve("out") + sep));
+      return route.fulfill({ path: file });
+    });
+
+    const budget = page.getByLabel("Presupuesto (Q)", { exact: true });
+    const quantity = i => page.getByLabel(`Cantidad de Harina Ejemplo ${references[i].size} g`, { exact: true });
+    const stop = i => page.getByRole("checkbox", { name: stores[i], exact: true });
+    const fare = page.getByLabel("Traslado del recorrido (Q)", { exact: true });
+    const card = route => page.locator("article").filter({ has: page.getByRole("heading", { name: route.join(" → "), exact: true, level: 3 }) });
+    const main = page.locator("main:visible");
+    const noDemo = async () => assert.doesNotMatch(await main.innerText(), /Precios ficticios de demostración|¿Una tienda o dos\?/);
+    await page.goto(base);
+    await page.getByRole("heading", { name: "Arma tu canasta", exact: true }).waitFor();
+    await main.getByText("Consultando precios observados…").waitFor();
+    await noDemo();
+    release();
+    await budget.fill("2");
+    await quantity(0).fill("2");
+    if (!(await stop(0).isChecked())) await stop(0).check();
+    assert.equal(await fare.inputValue(), "");
+    await card([stores[0]]).getByText(unknown, { exact: false }).waitFor();
+    assert.doesNotMatch(await card([stores[0]]).innerText(), /total estimado|saldo|faltan|te quedan/i);
+    await fare.fill("0");
+    await card([stores[0]]).getByText(/Q0\.00/).first().waitFor();
+    assert.match(await card([stores[0]]).innerText(), /Te quedan\s+Q0\.00/);
+    assert.match(await card([stores[0]]).innerText(), /Total estimado\s+Q2\.00/);
+    assert.doesNotMatch(await card([stores[0]]).innerText(), /No podemos calcular/);
+    await budget.fill("1.99");
+    assert.match(await card([stores[0]]).innerText(), /Te faltan\s+Q0\.01/);
+    assert.match(await main.innerText(), /podría|podrían/i);
+
+    await stop(0).uncheck();
+    await stop(1).check();
+    assert.equal(await fare.inputValue(), "");
+    await card([stores[1]]).getByText(unknown, { exact: false }).waitFor();
+    await fare.fill("3");
+    await stop(1).uncheck();
+    await stop(0).check();
+    assert.equal(await fare.inputValue(), "0");
+    await fare.fill("");
+    await card([stores[0]]).getByText(unknown, { exact: false }).waitFor();
+
+    await budget.fill("5");
+    for (let i = 1; i < stores.length; i++) {
+      await quantity(i).fill("1");
+      await stop(i).check();
+    }
+    assert.equal(await fare.inputValue(), "");
+    await fare.fill("0");
+    const four = card(stores);
+    await four.waitFor();
+    // Los dos paquetes iniciales pueden repartirse entre La Torre y Paiz.
+    assert.match(await four.innerText(), /Total estimado\s+Q4\.50/);
+    assert.match(await four.innerText(), /Mejor entre los planes completos con total conocido/);
+    assert.match(await four.innerText(), /Q0\.50/);
+    for (const ref of references) {
+      assert.ok(await four.locator(`a[href="${ref.source}"]`).count());
+    }
+    assert.ok(await four.locator('time[datetime="2025-01-02"]').count() >= 4);
+    await stop(0).uncheck();
+    await stop(0).check();
+    assert.equal(await fare.inputValue(), "", "El orden también identifica el recorrido");
+    await card([...stores.slice(1), stores[0]]).getByText(unknown).waitFor();
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+
+    scenario = "four";
+    await page.reload();
+    await budget.fill("4");
+    for (let i = 0; i < stores.length; i++) {
+      await quantity(i).fill("1");
+      await stop(i).check();
+    }
+    await fare.fill("0.01");
+    assert.match(await four.innerText(), /Te faltan\s+Q0\.01/);
+    assert.match(await main.innerText(), /Un recorrido sin traslado conocido podría ajustarse/);
+    assert.doesNotMatch(await main.innerText(), /superan tu presupuesto/);
+
+    for (scenario of ["empty", "error"]) {
+      await page.reload();
+      await main.getByText(scenario === "empty" ? /no hay/i : /no se pudo/i).first().waitFor();
+      await noDemo();
+      assert.equal(await quantity(0).count(), 0);
+      assert.equal(await page.getByRole("link", { name: "Catálogo", exact: true }).count(), 1);
+    }
+    await page.getByRole("button", { name: "Demo ficticia", exact: true }).click();
+    await page.getByRole("heading", { name: "¿Una tienda o dos?", exact: true }).waitFor();
+    assert.deepEqual(failures, []);
+    await page.close();
+    console.log(width, "presupuesto, recorridos, cuatro paradas y estados OK");
+  }
+} finally {
+  await browser.close();
+}

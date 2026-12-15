@@ -8,7 +8,7 @@ export function CatalogNav({ catalog }: { catalog: boolean }) {
         Catálogo
       </a>
       <a href={pages ? "/CanastaGT/" : "/"} aria-current={!catalog ? "page" : undefined}>
-        Comparador ficticio
+        {pages ? "Inicio" : "Comparador ficticio"}
       </a>
     </nav>
   );
