@@ -12,8 +12,11 @@ const references = stores.map((store, i) => ({
   branch: "Central", from: "2025-01-02", price: 100, kind: "normal", condition: "",
   source: `https://www.${hosts[i]}.com.gt/sintetico-${i}/p`,
 }));
+const longList = Array.from({ length: 24 }, (_, i) => ({ ...references[0], size: (i + 1) * 100 }));
+// Dos paquetes disponibles en cuatro tiendas permiten cuatro recorridos individuales y seis pares.
+longList.push(...references.slice(1).map(p => ({ ...p, size: longList[0].size })));
 const alternative = { ...references[0], store: "Paiz", source: references[1].source, price: 50 };
-const unknown = "No podemos calcular el traslado de este recorrido en este momento";
+const unknown = "No podemos darte ese valor de traslado en este momento";
 const browser = await chromium.launch({ channel: "chrome", headless: true });
 try {
   console.log("Chrome", browser.version());
@@ -35,7 +38,7 @@ try {
         return route.fulfill({ json: { approved: true, reuseConfirmed: true, data: {
           status: "ready", stores, date: "2025-01-03",
           references: scenario === "approved" ? [...references, alternative] :
-            scenario === "four" ? references : [],
+            scenario === "long" ? longList : scenario === "four" ? references : [],
         } }, headers: { "Access-Control-Allow-Origin": "*" } });
       }
       if (!request.url().startsWith(base)) {
@@ -63,13 +66,32 @@ try {
     await quantity(0).fill("2");
     if (!(await stop(0).isChecked())) await stop(0).check();
     assert.equal(await fare.inputValue(), "");
-    await card([stores[0]]).getByText(unknown, { exact: false }).waitFor();
-    assert.doesNotMatch(await card([stores[0]]).innerText(), /total estimado|saldo|faltan|te quedan/i);
+    await card([stores[0]]).getByText(unknown, { exact: true }).waitFor();
+    const summary = page.getByRole("region", { name: "Resumen de tu compra", exact: true });
+    for (const view of [card([stores[0]]), summary]) {
+      const text = await view.innerText();
+      assert.match(text, /Subtotal de productos\s+Q2\.00/);
+      assert.doesNotMatch(text, /total estimado|saldo|te faltan|te quedan|tu compra coincide exactamente con tu presupuesto/i);
+    }
+    const capture = async name => {
+      if (process.env.PAGES_QA_SCREENSHOTS) {
+        await page.screenshot({ path: resolve(process.env.PAGES_QA_SCREENSHOTS, name + ".png") });
+      }
+    };
+    if (width === 390) {
+      await fare.evaluate(input => input.scrollIntoView({ block: "center" }));
+      await capture("mobile-blank");
+      await fare.fill("-1");
+      assert.equal(await fare.getAttribute("aria-invalid"), "true");
+      assert.match(await main.getByRole("alert").innerText(), /traslado no puede ser negativo/i);
+      assert.doesNotMatch(await summary.innerText(), /Ingresa un presupuesto/);
+      await capture("mobile-invalid");
+    }
     await fare.fill("0");
     await card([stores[0]]).getByText(/Q0\.00/).first().waitFor();
-    assert.match(await card([stores[0]]).innerText(), /Te quedan\s+Q0\.00/);
+    await card([stores[0]]).getByText("Tu compra coincide exactamente con tu presupuesto.", { exact: true }).waitFor();
     assert.match(await card([stores[0]]).innerText(), /Total estimado\s+Q2\.00/);
-    assert.doesNotMatch(await card([stores[0]]).innerText(), /No podemos calcular/);
+    assert.doesNotMatch(await card([stores[0]]).innerText(), /No podemos darte ese valor/);
     await budget.fill("1.99");
     assert.match(await card([stores[0]]).innerText(), /Te faltan\s+Q0\.01/);
     assert.match(await main.innerText(), /podría|podrían/i);
@@ -77,13 +99,13 @@ try {
     await stop(0).uncheck();
     await stop(1).check();
     assert.equal(await fare.inputValue(), "");
-    await card([stores[1]]).getByText(unknown, { exact: false }).waitFor();
+    await card([stores[1]]).getByText(unknown, { exact: true }).waitFor();
     await fare.fill("3");
     await stop(1).uncheck();
     await stop(0).check();
     assert.equal(await fare.inputValue(), "0");
     await fare.fill("");
-    await card([stores[0]]).getByText(unknown, { exact: false }).waitFor();
+    await card([stores[0]]).getByText(unknown, { exact: true }).waitFor();
 
     await budget.fill("5");
     for (let i = 1; i < stores.length; i++) {
@@ -120,6 +142,44 @@ try {
     assert.match(await main.innerText(), /Un recorrido sin traslado conocido podría ajustarse/);
     assert.doesNotMatch(await main.innerText(), /superan tu presupuesto/);
 
+    if (width === 1440) {
+      scenario = "long";
+      await page.reload();
+      await budget.fill("10");
+      assert.equal(await page.getByRole("textbox", { name: /^Cantidad de / }).count(), 24);
+      await quantity(0).fill("2");
+      await stop(0).check();
+      await fare.fill("3");
+      await fare.evaluate(input => input.scrollIntoView({ block: "center" }));
+      assert.ok(await fare.evaluate(input => document.activeElement === input && scrollY > innerHeight));
+      assert.match(await summary.innerText(), /Subtotal de productos\s+Q2\.00/);
+      assert.match(await summary.innerText(), /Traslado\s+Q3\.00/);
+      assert.match(await summary.innerText(), /Total estimado\s+Q5\.00/);
+      assert.match(await summary.innerText(), /Te quedan\s+Q5\.00/);
+      const box = await summary.boundingBox();
+      const field = await fare.boundingBox();
+      assert.ok(box && field && box.x >= field.x + field.width);
+      for (const rect of [box, field]) assert.ok(rect.y >= 0 && rect.y + rect.height <= height);
+      await capture("desktop-long-fare");
+
+      const cards = main.getByRole("article");
+      const count = await cards.count();
+      assert.ok(count >= 10);
+      for (const index of [0, Math.floor(count / 2), count - 1]) {
+        await cards.nth(index).evaluate(card => card.scrollIntoView({ block: "start" }));
+        const overlaps = await summary.evaluate(panel => {
+          const sticky = panel.getBoundingClientRect();
+          return [...document.querySelectorAll("main article, main article b")].filter(element => {
+            const rect = element.getBoundingClientRect();
+            return Math.max(0, sticky.top, rect.top) < Math.min(innerHeight, sticky.bottom, rect.bottom)
+              && Math.max(0, sticky.left, rect.left) < Math.min(innerWidth, sticky.right, rect.right);
+          }).map(element => element.textContent.slice(0, 80));
+        });
+        assert.deepEqual(overlaps, [], `Resumen superpuesto al recorrer la tarjeta ${index + 1}`);
+        if (index === Math.floor(count / 2)) await capture("desktop-routes");
+      }
+    }
+
     for (scenario of ["empty", "error"]) {
       await page.reload();
       await main.getByText(scenario === "empty" ? /no hay/i : /no se pudo/i).first().waitFor();
@@ -127,7 +187,7 @@ try {
       assert.equal(await quantity(0).count(), 0);
       assert.equal(await page.getByRole("link", { name: "Catálogo", exact: true }).count(), 1);
     }
-    await page.getByRole("button", { name: "Demo ficticia", exact: true }).click();
+    await page.getByRole("button", { name: "Probar demo", exact: true }).click();
     await page.getByRole("heading", { name: "¿Una tienda o dos?", exact: true }).waitFor();
     assert.deepEqual(failures, []);
     await page.close();

@@ -50,7 +50,7 @@ export function PagesHome() {
     </div>
     {demo && <Escaparate state={fixture} />}
     <div className={styles.secondary}><button onClick={() => setDemo(!demo)}>
-      {demo ? "Volver a mi canasta" : "Demo ficticia"}
+      {demo ? "Volver a mi canasta" : "Probar demo"}
     </button></div>
   </>;
 }
