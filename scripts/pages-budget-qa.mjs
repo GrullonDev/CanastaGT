@@ -13,6 +13,8 @@ const references = stores.map((store, i) => ({
   source: `https://www.${hosts[i]}.com.gt/sintetico-${i}/p`,
 }));
 const longList = Array.from({ length: 24 }, (_, i) => ({ ...references[0], size: (i + 1) * 100 }));
+// Dos paquetes disponibles en cuatro tiendas permiten cuatro recorridos individuales y seis pares.
+longList.push(...references.slice(1).map(p => ({ ...p, size: longList[0].size })));
 const alternative = { ...references[0], store: "Paiz", source: references[1].source, price: 50 };
 const unknown = "No podemos darte ese valor de traslado en este momento";
 const browser = await chromium.launch({ channel: "chrome", headless: true });
@@ -159,6 +161,23 @@ try {
       assert.ok(box && field && box.x >= field.x + field.width);
       for (const rect of [box, field]) assert.ok(rect.y >= 0 && rect.y + rect.height <= height);
       await capture("desktop-long-fare");
+
+      const cards = main.getByRole("article");
+      const count = await cards.count();
+      assert.ok(count >= 10);
+      for (const index of [0, Math.floor(count / 2), count - 1]) {
+        await cards.nth(index).evaluate(card => card.scrollIntoView({ block: "start" }));
+        const overlaps = await summary.evaluate(panel => {
+          const sticky = panel.getBoundingClientRect();
+          return [...document.querySelectorAll("main article, main article b")].filter(element => {
+            const rect = element.getBoundingClientRect();
+            return Math.max(0, sticky.top, rect.top) < Math.min(innerHeight, sticky.bottom, rect.bottom)
+              && Math.max(0, sticky.left, rect.left) < Math.min(innerWidth, sticky.right, rect.right);
+          }).map(element => element.textContent.slice(0, 80));
+        });
+        assert.deepEqual(overlaps, [], `Resumen superpuesto al recorrer la tarjeta ${index + 1}`);
+        if (index === Math.floor(count / 2)) await capture("desktop-routes");
+      }
     }
 
     for (scenario of ["empty", "error"]) {

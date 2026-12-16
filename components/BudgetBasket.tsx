@@ -110,18 +110,20 @@ export function BudgetBasket({ prices }: { prices: Prices }) {
       </section>
     {error && <p role="alert">{error}</p>}
     </div>
-    <section className={styles.summary} aria-labelledby="summary-heading"><h2 id="summary-heading">Resumen de tu compra</h2>
-      {fareError && <p>Corrige el importe del traslado para ver la estimación.</p>}
-      {!result && !error && !fareError && <p>Ingresa un presupuesto y la cantidad de al menos un producto para ver la estimación.</p>}
-      {summaryPlan && <><strong>{summaryPlan.stops.join(" → ")}</strong><PlanTotals plan={summaryPlan} /></>}
-      {result && <>
-      {result.ambiguousStores.length > 0 && <p>Sucursales ambiguas en {result.ambiguousStores.join(", ")}. Se excluyeron esas tiendas.</p>}
-      {result.missingIds.length > 0 && <p>Faltan referencias para {result.missingIds.map(id => label(variants.get(id)!)).join(", ")}.</p>}
-      {stops.length > 0 && !selected && <p>El recorrido seleccionado no cubre la canasta completa usando todas sus paradas.</p>}
-      {uncertain && !result.ranked.some(p => p.balance >= 0) && <p>Un recorrido sin traslado conocido podría ajustarse a tu presupuesto.</p>}
-      {result.decision === "presupuesto-insuficiente" && !uncertain && <p>Las estimaciones de la canasta completa superan tu presupuesto.</p>}
-      </>}
-    </section>
+    <div className={styles.summaryColumn}>
+      <section className={styles.summary} aria-labelledby="summary-heading"><h2 id="summary-heading">Resumen de tu compra</h2>
+        {fareError && <p>Corrige el importe del traslado para ver la estimación.</p>}
+        {!result && !error && !fareError && <p>Ingresa un presupuesto y la cantidad de al menos un producto para ver la estimación.</p>}
+        {summaryPlan && <><strong>{summaryPlan.stops.join(" → ")}</strong><PlanTotals plan={summaryPlan} /></>}
+        {result && <>
+        {result.ambiguousStores.length > 0 && <p>Sucursales ambiguas en {result.ambiguousStores.join(", ")}. Se excluyeron esas tiendas.</p>}
+        {result.missingIds.length > 0 && <p>Faltan referencias para {result.missingIds.map(id => label(variants.get(id)!)).join(", ")}.</p>}
+        {stops.length > 0 && !selected && <p>El recorrido seleccionado no cubre la canasta completa usando todas sus paradas.</p>}
+        {uncertain && !result.ranked.some(p => p.balance >= 0) && <p>Un recorrido sin traslado conocido podría ajustarse a tu presupuesto.</p>}
+        {result.decision === "presupuesto-insuficiente" && !uncertain && <p>Las estimaciones de la canasta completa superan tu presupuesto.</p>}
+        </>}
+      </section>
+    </div>
     {result && plans.length > 0 && <section className={styles.results}><h2>Detalle de los recorridos</h2>
       <div className={styles.plans}>{plans.map(p => <PlanCard key={JSON.stringify(p.stops)} plan={p} best={p === result.best} />)}</div>
     </section>}
