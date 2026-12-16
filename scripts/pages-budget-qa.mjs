@@ -13,7 +13,7 @@ const references = stores.map((store, i) => ({
   source: `https://www.${hosts[i]}.com.gt/sintetico-${i}/p`,
 }));
 const alternative = { ...references[0], store: "Paiz", source: references[1].source, price: 50 };
-const unknown = "No podemos calcular el traslado de este recorrido en este momento";
+const unknown = "No podemos darte ese valor de traslado en este momento";
 const browser = await chromium.launch({ channel: "chrome", headless: true });
 try {
   console.log("Chrome", browser.version());
@@ -63,13 +63,13 @@ try {
     await quantity(0).fill("2");
     if (!(await stop(0).isChecked())) await stop(0).check();
     assert.equal(await fare.inputValue(), "");
-    await card([stores[0]]).getByText(unknown, { exact: false }).waitFor();
+    await card([stores[0]]).getByText(unknown, { exact: true }).waitFor();
     assert.doesNotMatch(await card([stores[0]]).innerText(), /total estimado|saldo|faltan|te quedan/i);
     await fare.fill("0");
     await card([stores[0]]).getByText(/Q0\.00/).first().waitFor();
-    assert.match(await card([stores[0]]).innerText(), /Te quedan\s+Q0\.00/);
+    await card([stores[0]]).getByText("Tu compra coincide exactamente con tu presupuesto.", { exact: true }).waitFor();
     assert.match(await card([stores[0]]).innerText(), /Total estimado\s+Q2\.00/);
-    assert.doesNotMatch(await card([stores[0]]).innerText(), /No podemos calcular/);
+    assert.doesNotMatch(await card([stores[0]]).innerText(), /No podemos darte ese valor/);
     await budget.fill("1.99");
     assert.match(await card([stores[0]]).innerText(), /Te faltan\s+Q0\.01/);
     assert.match(await main.innerText(), /podría|podrían/i);
@@ -77,13 +77,13 @@ try {
     await stop(0).uncheck();
     await stop(1).check();
     assert.equal(await fare.inputValue(), "");
-    await card([stores[1]]).getByText(unknown, { exact: false }).waitFor();
+    await card([stores[1]]).getByText(unknown, { exact: true }).waitFor();
     await fare.fill("3");
     await stop(1).uncheck();
     await stop(0).check();
     assert.equal(await fare.inputValue(), "0");
     await fare.fill("");
-    await card([stores[0]]).getByText(unknown, { exact: false }).waitFor();
+    await card([stores[0]]).getByText(unknown, { exact: true }).waitFor();
 
     await budget.fill("5");
     for (let i = 1; i < stores.length; i++) {
@@ -127,7 +127,7 @@ try {
       assert.equal(await quantity(0).count(), 0);
       assert.equal(await page.getByRole("link", { name: "Catálogo", exact: true }).count(), 1);
     }
-    await page.getByRole("button", { name: "Demo ficticia", exact: true }).click();
+    await page.getByRole("button", { name: "Probar demo", exact: true }).click();
     await page.getByRole("heading", { name: "¿Una tienda o dos?", exact: true }).waitFor();
     assert.deepEqual(failures, []);
     await page.close();

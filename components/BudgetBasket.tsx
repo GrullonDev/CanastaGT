@@ -15,17 +15,17 @@ function PlanCard({ plan, best }: { plan: Plan; best: boolean }) {
   return <article className={styles.card}>
     <h3>{plan.stops.join(" → ")}</h3>
     {best && <strong>Mejor entre los planes completos con total conocido</strong>}
+    <p>Subtotal de productos <b>{formatoQ(plan.subtotal)}</b></p>
+    {"total" in plan ? <>
+      <p>Traslado <b>{formatoQ(plan.transport)}</b></p>
+      <p>Total estimado <b>{formatoQ(plan.total)}</b></p>
+      <p className={styles.balance}>{plan.balance === 0 ? "Tu compra coincide exactamente con tu presupuesto." : <>{plan.balance > 0 ? "Te quedan" : "Te faltan"} <b>{formatoQ(Math.abs(plan.balance))}</b></>}</p>
+    </> : <p>No podemos darte ese valor de traslado en este momento</p>}
     {plan.stops.map(store => <section key={store}><h4>{store}</h4>
       <ul>{plan.allocations.filter(p => p.store === store).map(p =>
         <li key={p.id}>{p.quantity} × {label(p)} · {formatoQ(p.price)} por paquete
           <small><time dateTime={p.from}>{fechaCorta(p.from)}</time> · {p.branch} · <a href={p.source}>Ver fuente en {store}</a></small>
         </li>)}</ul></section>)}
-    <p>Subtotal de productos <b>{formatoQ(plan.subtotal)}</b></p>
-    {"total" in plan ? <>
-      <p>Traslado <b>{formatoQ(plan.transport)}</b></p>
-      <p>Total estimado <b>{formatoQ(plan.total)}</b></p>
-      <p>{plan.balance >= 0 ? "Te quedan" : "Te faltan"} <b>{formatoQ(Math.abs(plan.balance))}</b></p>
-    </> : <p>No podemos calcular el traslado de este recorrido en este momento</p>}
   </article>;
 }
 
@@ -74,20 +74,23 @@ export function BudgetBasket({ prices }: { prices: Prices }) {
       p.stops.every(store => plan.stops.includes(store)));
     return quoted.length < orders;
   });
-  return <>
+  return <div className={styles.layout}>
     <div className={styles.inputs}>
       <section className={styles.card}>
-        <h2>Tu canasta</h2>
+        <h2>¿Cuánto tienes para hacer tu compra?</h2>
         <label>Presupuesto (Q)<input inputMode="decimal" placeholder="0.00" value={budget} onChange={e => setBudget(e.target.value)} /></label>
         {budget && !money.ok && <p role="alert">{money.mensaje}</p>}
+      </section>
+      <section className={styles.card}>
+        <h2>Tu canasta</h2>
         <p>Indica cuántos paquetes quieres de cada presentación.</p>
-        {[...variants.values()].map(p => <label key={p.id}>{label(p)}
+        {[...variants.values()].map(p => <label key={p.id}><span><b>{p.name}</b><small>{p.brand} · {p.size} {p.unit}</small></span>
           <input aria-label={`Cantidad de ${label(p)}`} inputMode="numeric" placeholder="0"
             value={quantities.get(p.id) ?? ""} onChange={e => setQuantities(new Map(quantities).set(p.id, e.target.value))} />
         </label>)}
       </section>
       <section className={styles.card}>
-        <h2>Tu recorrido</h2><p>Marca las tiendas en el orden de visita. Puedes comparar la canasta aunque desconozcas el traslado.</p>
+        <h2>Traslado del recorrido</h2><p>Marca las tiendas en el orden de visita. Puedes comparar la canasta aunque desconozcas el traslado.</p>
         {storeNames.map(store => <label key={store}><input type="checkbox" checked={stops.includes(store)}
           onChange={e => setStops(e.target.checked ? [...stops, store] : stops.filter(s => s !== store))} />{store}</label>)}
         {stops.length > 0 && <><strong>{stops.join(" → ")}</strong>
@@ -96,15 +99,18 @@ export function BudgetBasket({ prices }: { prices: Prices }) {
           <small>Déjalo en blanco si no lo conoces. Escribe 0 si el traslado es gratuito.</small>
         </>}
       </section>
-    </div>
     {error && <p role="alert">{error}</p>}
-    {result && <section className={styles.results}><h2>Estimación de tu canasta</h2>
+    </div>
+    <section className={styles.results}><h2>Resumen de tu compra</h2>
+      {!result && <p>Ingresa un presupuesto y la cantidad de al menos un producto para ver la estimación.</p>}
+      {result && <>
       {result.ambiguousStores.length > 0 && <p>Sucursales ambiguas en {result.ambiguousStores.join(", ")}. Se excluyeron esas tiendas.</p>}
       {result.missingIds.length > 0 && <p>Faltan referencias para {result.missingIds.map(id => label(variants.get(id)!)).join(", ")}.</p>}
       {stops.length > 0 && !selected && <p>El recorrido seleccionado no cubre la canasta completa usando todas sus paradas.</p>}
       {uncertain && !result.ranked.some(p => p.balance >= 0) && <p>Un recorrido sin traslado conocido podría ajustarse a tu presupuesto.</p>}
       {result.decision === "presupuesto-insuficiente" && !uncertain && <p>Las estimaciones de la canasta completa superan tu presupuesto.</p>}
       <div className={styles.plans}>{plans.map(p => <PlanCard key={JSON.stringify(p.stops)} plan={p} best={p === result.best} />)}</div>
-    </section>}
-  </>;
+      </>}
+    </section>
+  </div>;
 }
