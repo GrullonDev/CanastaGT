@@ -1,7 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { planBudget } from "../lib/budget-planner.ts";
+import { currentQuotes, emptyFares, fareStorageKey, hasSavedFares, readFares, routeKey, locationKey, municipalities, selectLocation, writeFare, zonesFor } from "../lib/saved-fares.ts";
+import type { SavedFares } from "../lib/saved-fares.ts";
 import { storeNames } from "../lib/storefront.ts";
 import { fechaCorta, formatoQ, leerPaquetes, leerTraslado } from "./formato.ts";
 import styles from "../app/BudgetHome.module.css";
@@ -11,22 +13,22 @@ type Result = ReturnType<typeof planBudget>;
 type Plan = Result["ranked"][number] | Result["unavailable"][number];
 const label = (p: Prices[number]) => [p.name, p.brand, p.size, p.unit].join(" ");
 
-function PlanTotals({ plan }: { plan: Plan }) {
+function PlanTotals({ plan, isSelected }: { plan: Plan; isSelected: boolean }) {
   return <>
     <p>Subtotal de productos <b>{formatoQ(plan.subtotal)}</b></p>
     {"total" in plan ? <>
       <p>Traslado <b>{formatoQ(plan.transport)}</b></p>
       <p className={styles.total}>Total estimado <b>{formatoQ(plan.total)}</b></p>
       <p className={styles.balance}>{plan.balance === 0 ? "Tu compra coincide exactamente con tu presupuesto." : <>{plan.balance > 0 ? "Te quedan" : "Te faltan"} <b>{formatoQ(Math.abs(plan.balance))}</b></>}</p>
-    </> : <p>No podemos darte ese valor de traslado en este momento</p>}
+    </> : <p>{isSelected ? "No podemos darte ese valor de traslado en este momento" : "Falta indicar el traslado de este recorrido. Selecciona sus tiendas para agregarlo."}</p>}
   </>;
 }
 
-function PlanCard({ plan, best }: { plan: Plan; best: boolean }) {
+function PlanCard({ plan, best, isSelected }: { plan: Plan; best: boolean; isSelected: boolean }) {
   return <article className={styles.card}>
     <h3>{plan.stops.join(" → ")}</h3>
     {best && <strong>Mejor entre los planes completos con total conocido</strong>}
-    <PlanTotals plan={plan} />
+    <PlanTotals plan={plan} isSelected={isSelected} />
     {plan.stops.map(store => <section key={store}><h4>{store}</h4>
       <ul>{plan.allocations.filter(p => p.store === store).map(p =>
         <li key={p.id}>{p.quantity} × {label(p)} · {formatoQ(p.price)} por paquete
@@ -39,8 +41,74 @@ export function BudgetBasket({ prices }: { prices: Prices }) {
   const [budget, setBudget] = useState("");
   const [quantities, setQuantities] = useState<Map<string, string>>(new Map());
   const [stops, setStops] = useState<string[]>([]);
-  const [quotes, setQuotes] = useState<Map<string, string>>(new Map());
-  const key = JSON.stringify(stops);
+  const [saved, setSaved] = useState(emptyFares);
+  const [municipality, setMunicipality] = useState("");
+  const [zone, setZone] = useState("");
+  const [sessionQuotes, setSessionQuotes] = useState(new Map<string, string>());
+  const [draft, setDraft] = useState<string | null>(null);
+  const municipalitySelect = useRef<HTMLSelectElement>(null);
+  const clearing = useRef(false);
+  const latestSaved = useRef(saved);
+  const memoryOnly = useRef(false);
+  const location = locationKey(municipality, zone);
+  const showFareStatus = Boolean(location) && draft === null;
+  const key = routeKey(stops);
+  const quotes = currentQuotes(saved, location, sessionQuotes, key, draft);
+
+  useEffect(() => {
+    try {
+      const restored = readFares(localStorage.getItem(fareStorageKey));
+      const [town, area = ""] = restored.location.split(", ");
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- El almacenamiento solo se lee tras montar.
+      setSaved(restored);
+      latestSaved.current = restored;
+      setMunicipality(town);
+      setZone(area);
+    } catch { memoryOnly.current = true; }
+  }, []);
+
+  function persist(update: (latest: SavedFares) => SavedFares) {
+    let latest = latestSaved.current;
+    if (!memoryOnly.current) {
+      try { latest = readFares(localStorage.getItem(fareStorageKey)); }
+      catch { memoryOnly.current = true; }
+    }
+    const next = update(latest);
+    latestSaved.current = next;
+    setSaved(next);
+    if (next === latest || memoryOnly.current) return;
+    try {
+      if (hasSavedFares(next)) localStorage.setItem(fareStorageKey, JSON.stringify(next));
+      else localStorage.removeItem(fareStorageKey);
+    } catch { memoryOnly.current = true; }
+  }
+  function finishEdit() {
+    if (draft === null) return sessionQuotes;
+    setDraft(null);
+    if (location) {
+      persist(latest => writeFare(latest, location, key, draft));
+      return sessionQuotes;
+    }
+    const next = new Map(sessionQuotes);
+    if (!draft.trim()) next.delete(key);
+    else if (leerTraslado(draft).ok) next.set(key, draft);
+    setSessionQuotes(next);
+    return next;
+  }
+  function changeLocation(town: string, area: string) {
+    const session = finishEdit();
+    const next = locationKey(town, area);
+    if (next) {
+      persist(latest => selectLocation(latest, next, session));
+      setSessionQuotes(new Map());
+    }
+    setMunicipality(town);
+    setZone(area);
+  }
+  function changeStops(next: string[]) {
+    finishEdit();
+    setStops(next);
+  }
   const variants = new Map(prices.map(p => [p.id, p]));
   const money = leerTraslado(budget);
   const basket = [];
@@ -102,11 +170,43 @@ export function BudgetBasket({ prices }: { prices: Prices }) {
       </section>
       <section className={styles.card}>
         <h2>Traslado</h2><p>Marca las tiendas en el orden de visita. Puedes comparar la canasta aunque desconozcas el traslado.</p>
+        <label className={styles.zone}>Tu municipio
+          <select ref={municipalitySelect} value={municipality} onChange={e => changeLocation(e.target.value, "")}>
+            <option value="">Sin especificar</option>
+            {municipalities.map(town => <option key={town}>{town}</option>)}
+          </select>
+        </label>
+        {zonesFor(municipality).length > 0 && <label className={styles.zone}>Tu zona
+          <select value={zone} onChange={e => changeLocation(municipality, e.target.value)}>
+            <option value="">Sin especificar</option>
+            {zonesFor(municipality).map(area => <option key={area}>{area}</option>)}
+          </select>
+        </label>}
+        <small>Si eliges tu zona, guardamos tu ubicación y tus traslados solo en este dispositivo.</small>
+        {hasSavedFares(saved) && <button type="button" onMouseDown={e => e.preventDefault()} onClick={() => {
+          clearing.current = true;
+          municipalitySelect.current?.focus();
+          clearing.current = false;
+          setDraft(null);
+          setSessionQuotes(new Map());
+          setMunicipality("");
+          setZone("");
+          const empty = emptyFares();
+          latestSaved.current = empty;
+          setSaved(empty);
+          try { localStorage.removeItem(fareStorageKey); }
+          catch { memoryOnly.current = true; }
+        }}>Borrar ubicación y traslados guardados</button>}
         {storeNames.map(store => <label key={store}><input type="checkbox" checked={stops.includes(store)}
-          onChange={e => setStops(e.target.checked ? [...stops, store] : stops.filter(s => s !== store))} />{store}</label>)}
+          onChange={e => changeStops(e.target.checked ? [...stops, store] : stops.filter(s => s !== store))} />{store}</label>)}
         {stops.length > 0 && <><strong>{stops.join(" → ")}</strong>
-          <label className={styles.fare}>Traslado del recorrido (Q)<input aria-invalid={Boolean(fareError)} aria-describedby={fareError ? "fare-error" : undefined} inputMode="decimal" value={quotes.get(key) ?? ""}
-            onChange={e => setQuotes(new Map(quotes).set(key, e.target.value))} placeholder="Desconocido" /></label>
+          <label className={styles.fare}>Traslado del recorrido (Q)<input aria-invalid={Boolean(fareError)} aria-describedby={[showFareStatus && "fare-status", fareError && "fare-error"].filter(Boolean).join(" ") || undefined} inputMode="decimal" value={quotes.get(key) ?? ""}
+            onChange={e => setDraft(e.target.value)} onBlur={() => {
+              if (!clearing.current && !fareError) finishEdit();
+            }} placeholder="Desconocido" /></label>
+          {showFareStatus && <small id="fare-status">{saved.fares[location]?.[key] !== undefined
+            ? `Usamos el traslado que guardaste para ${location}. Puedes cambiarlo.`
+            : "Aún no tienes un traslado guardado para esta zona y este recorrido."}</small>}
           {fareError && <p id="fare-error" role="alert">{fareError}</p>}
           <small>Déjalo en blanco si no lo conoces. Escribe 0 si el traslado es gratuito.</small>
         </>}
@@ -118,7 +218,7 @@ export function BudgetBasket({ prices }: { prices: Prices }) {
         <small>Estimación con precios históricos. Los precios pueden haber cambiado y no confirmamos existencias. Consulta la fecha y la fuente en cada recorrido.</small>
         {fareError && <p>Corrige el importe del traslado para ver la estimación.</p>}
         {!result && !error && !fareError && <p>Ingresa un presupuesto y la cantidad de al menos un producto para ver la estimación.</p>}
-        {summaryPlan && <><strong>{summaryPlan.stops.join(" → ")}</strong><PlanTotals plan={summaryPlan} /></>}
+        {summaryPlan && <><strong>{summaryPlan.stops.join(" → ")}</strong><PlanTotals plan={summaryPlan} isSelected={stops.length > 0} /></>}
         {result && <>
         {result.ambiguousStores.length > 0 && <p>Sucursales ambiguas en {result.ambiguousStores.join(", ")}. Se excluyeron esas tiendas.</p>}
         {result.missingIds.length > 0 && <p>Faltan referencias para {result.missingIds.map(id => label(variants.get(id)!)).join(", ")}.</p>}
@@ -129,7 +229,7 @@ export function BudgetBasket({ prices }: { prices: Prices }) {
       </section>
     </div>
     {result && plans.length > 0 && <section className={styles.results}><h2>Detalle de los recorridos</h2>
-      <div className={styles.plans}>{plans.map(p => <PlanCard key={JSON.stringify(p.stops)} plan={p} best={p === result.best} />)}</div>
+      <div className={styles.plans}>{plans.map(p => <PlanCard key={JSON.stringify(p.stops)} plan={p} isSelected={stops.length > 0 && p === summaryPlan} best={p === result.best} />)}</div>
     </section>}
   </div>;
 }
