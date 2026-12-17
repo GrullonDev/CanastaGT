@@ -17,6 +17,7 @@ const longList = Array.from({ length: 24 }, (_, i) => ({ ...references[0], size:
 longList.push(...references.slice(1).map(p => ({ ...p, size: longList[0].size })));
 const alternative = { ...references[0], store: "Paiz", source: references[1].source, price: 50 };
 const unknown = "No podemos darte ese valor de traslado en este momento";
+const missingFare = "Falta indicar el traslado de este recorrido. Selecciona sus tiendas para agregarlo.";
 const browser = await chromium.launch({ channel: "chrome", headless: true });
 try {
   console.log("Chrome", browser.version());
@@ -69,14 +70,24 @@ try {
     }
     await budget.fill("2");
     await quantity(0).fill("2");
+    const unknownMessage = page.getByText(unknown, { exact: true });
+    assert.equal(await unknownMessage.count(), 0);
     if (!(await stop(0).isChecked())) await stop(0).check();
     assert.equal(await fare.inputValue(), "");
     await card([stores[0]]).getByText(unknown, { exact: true }).waitFor();
     const summary = page.getByRole("region", { name: "Resumen de tu compra", exact: true });
     for (const view of [card([stores[0]]), summary]) {
+      await view.getByText(unknown, { exact: true }).waitFor();
       const text = await view.innerText();
       assert.match(text, /Subtotal de productos\s+Q2\.00/);
       assert.doesNotMatch(text, /total estimado|saldo|te faltan|te quedan|tu compra coincide exactamente con tu presupuesto/i);
+    }
+    assert.equal(await unknownMessage.count(), 2);
+    await summary.getByText("Los precios pueden haber cambiado y no confirmamos existencias.").waitFor();
+    for (const route of [[stores[1]], stores.slice(0, 2)]) {
+      const other = card(route);
+      await other.getByText(missingFare, { exact: true }).waitFor();
+      assert.doesNotMatch(await other.innerText(), /total estimado/i);
     }
     const capture = async name => {
       if (process.env.PAGES_QA_SCREENSHOTS) {
@@ -96,7 +107,7 @@ try {
     await card([stores[0]]).getByText(/Q0\.00/).first().waitFor();
     await card([stores[0]]).getByText("Tu compra coincide exactamente con tu presupuesto.", { exact: true }).waitFor();
     assert.match(await card([stores[0]]).innerText(), /Total estimado\s+Q2\.00/);
-    assert.doesNotMatch(await card([stores[0]]).innerText(), /No podemos darte ese valor/);
+    assert.equal(await unknownMessage.count(), 0);
     await budget.fill("1.99");
     assert.match(await card([stores[0]]).innerText(), /Te faltan\s+Q0\.01/);
     assert.match(await main.innerText(), /podría|podrían/i);
