@@ -165,10 +165,12 @@ try {
     await page.getByText("Aún no tienes un traslado guardado para esta zona y este recorrido.").waitFor();
     assert.equal(await main.getByText("Total estimado", { exact: false }).count(), 0);
     await fare.fill("0");
+    assert.equal(await page.locator("#fare-status").count(), 0);
     await zone.selectOption("Zona 1");
     assert.equal(await fare.inputValue(), "1.25");
     await page.getByText("Usamos el traslado que guardaste para Ciudad de Guatemala, Zona 1. Puedes cambiarlo.").waitFor();
     await fare.fill("25");
+    assert.equal(await page.locator("#fare-status").count(), 0);
     await fare.blur();
     const persisted = () => page.evaluate(key => localStorage.getItem(key), storageKey);
     const baseline = await persisted();
@@ -178,7 +180,12 @@ try {
         await fare.pressSequentially(character);
         assert.equal(await persisted(), baseline);
       }
-      assert.equal(await fare.getAttribute("aria-describedby"), "fare-status fare-error");
+      await fare.blur();
+      assert.equal(await fare.inputValue(), invalid);
+      assert.equal(await fare.getAttribute("aria-describedby"), "fare-error");
+      assert.ok(await page.locator("#fare-error").isVisible());
+      assert.equal(await page.locator("#fare-status").count(), 0);
+      assert.equal(await persisted(), baseline);
       await stop(0).uncheck();
       await stop(0).check();
       assert.equal(await fare.inputValue(), "25.00");
@@ -204,7 +211,22 @@ try {
     for (const select of [town, zone]) assert.ok(await select.evaluate(el => parseFloat(getComputedStyle(el).fontSize) >= 16));
     for (const control of [town, zone, clear, fare]) assert.ok((await control.boundingBox()).height >= 44);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
-    await clear.click();
+    await fare.fill("7");
+    await page.evaluate(key => {
+      const original = Storage.prototype.setItem;
+      Storage.prototype.setItem = function (item, value) {
+        if (item === key) window.wroteDuringClear = true;
+        return original.call(this, item, value);
+      };
+      window.addEventListener("focusin", event => {
+        if (event.target.matches("select")) window.storageAtFocus = localStorage.getItem(key);
+      }, { once: true });
+    }, storageKey);
+    const beforeClear = await persisted();
+    await clear.evaluate(button => button.click());
+    assert.equal(await page.evaluate(() => window.wroteDuringClear), undefined);
+    assert.equal(await page.evaluate(() => window.storageAtFocus), beforeClear);
+    assert.equal(await fare.inputValue(), "");
     assert.ok(await town.evaluate(el => el === document.activeElement));
     assert.equal(await town.inputValue(), "");
     assert.equal(await zone.count(), 0);
@@ -229,7 +251,15 @@ try {
     const afterClear = JSON.parse(await persisted());
     assert.deepEqual(afterClear.fares, { "Otro municipio": { [JSON.stringify(stores.slice(0, 2))]: 400 } });
     assert.equal(afterClear.location, "");
+    await page.evaluate(() => {
+      Storage.prototype.setItem = () => { throw new DOMException("Sin espacio", "QuotaExceededError"); };
+    });
+    await fare.fill("6");
+    await fare.blur();
+    assert.equal(await fare.inputValue(), "6.00");
+    assert.deepEqual(JSON.parse(await persisted()), afterClear);
     await clear.click();
+    assert.equal(await persisted(), null);
     assert.equal(await fare.inputValue(), "");
 
     scenario = "four";

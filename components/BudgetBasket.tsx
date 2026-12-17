@@ -47,9 +47,11 @@ export function BudgetBasket({ prices }: { prices: Prices }) {
   const [sessionQuotes, setSessionQuotes] = useState(new Map<string, string>());
   const [draft, setDraft] = useState<string | null>(null);
   const municipalitySelect = useRef<HTMLSelectElement>(null);
+  const clearing = useRef(false);
   const latestSaved = useRef(saved);
   const memoryOnly = useRef(false);
   const location = locationKey(municipality, zone);
+  const showFareStatus = Boolean(location) && draft === null;
   const key = routeKey(stops);
   const quotes = currentQuotes(saved, location, sessionQuotes, key, draft);
 
@@ -181,20 +183,28 @@ export function BudgetBasket({ prices }: { prices: Prices }) {
           </select>
         </label>}
         <small>Si eliges tu zona, guardamos tu ubicación y tus traslados solo en este dispositivo.</small>
-        {hasSavedFares(saved) && <button type="button" onClick={() => {
+        {hasSavedFares(saved) && <button type="button" onMouseDown={e => e.preventDefault()} onClick={() => {
+          clearing.current = true;
+          municipalitySelect.current?.focus();
+          clearing.current = false;
           setDraft(null);
           setSessionQuotes(new Map());
           setMunicipality("");
           setZone("");
-          persist(emptyFares);
-          municipalitySelect.current?.focus();
+          const empty = emptyFares();
+          latestSaved.current = empty;
+          setSaved(empty);
+          try { localStorage.removeItem(fareStorageKey); }
+          catch { memoryOnly.current = true; }
         }}>Borrar ubicación y traslados guardados</button>}
         {storeNames.map(store => <label key={store}><input type="checkbox" checked={stops.includes(store)}
           onChange={e => changeStops(e.target.checked ? [...stops, store] : stops.filter(s => s !== store))} />{store}</label>)}
         {stops.length > 0 && <><strong>{stops.join(" → ")}</strong>
-          <label className={styles.fare}>Traslado del recorrido (Q)<input aria-invalid={Boolean(fareError)} aria-describedby={[location && "fare-status", fareError && "fare-error"].filter(Boolean).join(" ") || undefined} inputMode="decimal" value={quotes.get(key) ?? ""}
-            onChange={e => setDraft(e.target.value)} onBlur={finishEdit} placeholder="Desconocido" /></label>
-          {location && <small id="fare-status">{saved.fares[location]?.[key] !== undefined
+          <label className={styles.fare}>Traslado del recorrido (Q)<input aria-invalid={Boolean(fareError)} aria-describedby={[showFareStatus && "fare-status", fareError && "fare-error"].filter(Boolean).join(" ") || undefined} inputMode="decimal" value={quotes.get(key) ?? ""}
+            onChange={e => setDraft(e.target.value)} onBlur={() => {
+              if (!clearing.current && !fareError) finishEdit();
+            }} placeholder="Desconocido" /></label>
+          {showFareStatus && <small id="fare-status">{saved.fares[location]?.[key] !== undefined
             ? `Usamos el traslado que guardaste para ${location}. Puedes cambiarlo.`
             : "Aún no tienes un traslado guardado para esta zona y este recorrido."}</small>}
           {fareError && <p id="fare-error" role="alert">{fareError}</p>}
