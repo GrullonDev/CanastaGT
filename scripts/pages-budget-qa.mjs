@@ -16,7 +16,7 @@ const longList = Array.from({ length: 24 }, (_, i) => ({ ...references[0], size:
 // Dos paquetes disponibles en cuatro tiendas permiten cuatro recorridos individuales y seis pares.
 longList.push(...references.slice(1).map(p => ({ ...p, size: longList[0].size })));
 const alternative = { ...references[0], store: "Paiz", source: references[1].source, price: 50 };
-const unknown = "No podemos darte ese valor de traslado en este momento";
+const unknown = "Ingresa el traslado para ver el total.";
 const missingFare = "Falta indicar el traslado de este recorrido. Selecciona sus tiendas para agregarlo.";
 const browser = await chromium.launch({ channel: "chrome", headless: true });
 try {
@@ -40,6 +40,7 @@ try {
         return route.fulfill({ json: { approved: true, reuseConfirmed: true, data: {
           status: "ready", stores, date: "2025-01-03",
           references: scenario === "approved" ? [...references, alternative] :
+            scenario === "ambiguous" ? [...references, { ...references[0], branch: "Otra" }] :
             scenario === "long" ? longList : scenario === "four" ? references : [],
         } }, headers: { "Access-Control-Allow-Origin": "*" } });
       }
@@ -69,10 +70,50 @@ try {
       const field = await budget.boundingBox();
       assert.ok(field && field.y >= 0 && field.y + field.height <= height);
     }
+    const basketKey = "canastagt.saved-basket.v1";
+    const savedBasket = () => page.evaluate(key => JSON.parse(localStorage.getItem(key)), basketKey);
+    const emptyBasket = page.getByRole("button", { name: "Vaciar canasta", exact: true });
+    const demo = page.locator("header").getByRole("button", { name: "Probar demo" });
+    const saveFailure = "No pudimos guardar en este dispositivo. Tus datos durarán hasta que recargues la página.";
+    const clearFailure = "No pudimos borrar los datos guardados en este dispositivo.";
+    await budget.fill("2");
+    assert.equal(await savedBasket(), null);
+    await demo.click();
+    const back = page.getByRole("button", { name: "Volver a mi canasta" });
+    for (const heading of ["¿Una tienda o dos?", "Arma tu canasta sin salirte del presupuesto"]) {
+      assert.ok(await page.getByRole("heading", { name: heading, exact: true }).evaluate(el => document.activeElement === el && scrollY === 0));
+      if (heading.startsWith("¿")) {
+        const box = await back.boundingBox();
+        assert.ok(box && box.y >= 0 && box.y + box.height <= height);
+        await back.click();
+      }
+    }
+    assert.equal(await budget.inputValue(), "2");
+    assert.equal((await savedBasket()).budget, 200);
+    for (const field of [budget, quantity(0), quantity(1)]) await field.fill("-1");
+    for (const field of [budget, quantity(0), quantity(1)]) {
+      assert.equal(await field.getAttribute("aria-invalid"), "true");
+      assert.ok(await page.locator("#" + await field.getAttribute("aria-describedby")).isVisible());
+    }
+    await main.getByText("Corrige los campos marcados para ver la estimación.").waitFor();
+    assert.deepEqual((await savedBasket()).quantities, {});
+    assert.equal((await savedBasket()).budget, 200);
+    await quantity(1).fill("");
     await budget.fill("2");
     await quantity(0).fill("2");
     const unknownMessage = page.getByText(unknown, { exact: true });
     assert.equal(await unknownMessage.count(), 0);
+    await main.getByText("Los recorridos sin traslado se ordenan solo por el precio de los productos. El traslado puede cambiar cuál te conviene.").waitFor();
+    assert.match(await page.locator('[aria-labelledby="summary-heading"]').innerText(), /Paiz[\s\S]*Q1\.00/);
+    await stop(2).check();
+    await main.getByText("Walmart no tiene precio de referencia para Harina Ejemplo 100 g. Sí hay en La Torre y Paiz. Agrega una de esas tiendas o quita el producto.").waitFor();
+    await stop(3).check();
+    await main.getByText(/^Ninguna de las tiendas elegidas tiene precio de referencia para Harina/).waitFor();
+    assert.doesNotMatch(await page.locator('[aria-labelledby="summary-heading"]').innerText(), /Subtotal|Total estimado|Quita una parada/);
+    await stop(3).uncheck();
+    await stop(0).check();
+    await main.getByText("Tu canasta se completa sin visitar todas estas tiendas. Quita una parada.").waitFor();
+    await stop(2).uncheck();
     if (!(await stop(0).isChecked())) await stop(0).check();
     assert.equal(await fare.inputValue(), "");
     await card([stores[0]]).getByText(unknown, { exact: true }).waitFor();
@@ -201,7 +242,10 @@ try {
     await page.reload();
     await zone.locator('option:checked').filter({ hasText: /^Zona 1$/ }).waitFor({ state: "attached" });
     assert.equal(await zone.inputValue(), "Zona 1");
-    for (const i of [1, 2, 3, 0]) await stop(i).check();
+    assert.deepEqual((await savedBasket()).stops, [...stores.slice(1), stores[0]]);
+    for (const i of [1, 2, 3, 0]) assert.ok(await stop(i).isChecked());
+    assert.equal(await budget.inputValue(), "5.00");
+    assert.equal(await quantity(0).inputValue(), "2");
     assert.equal(await fare.inputValue(), "25.00");
     await fare.fill("");
     await zone.selectOption("Zona 2");
@@ -232,6 +276,9 @@ try {
     assert.equal(await zone.count(), 0);
     assert.equal(await clear.count(), 0);
     assert.equal(await page.evaluate(key => localStorage.getItem(key), storageKey), null);
+    await emptyBasket.click();
+    assert.equal(await savedBasket(), null);
+    assert.ok(await budget.evaluate(el => el === document.activeElement));
     await page.evaluate(key => localStorage.setItem(key, "{"), storageKey);
     await page.reload();
     await town.waitFor();
@@ -258,7 +305,19 @@ try {
     await fare.blur();
     assert.equal(await fare.inputValue(), "6.00");
     assert.deepEqual(JSON.parse(await persisted()), afterClear);
+    await main.getByText(saveFailure).waitFor();
+    assert.equal(await page.locator("#fare-status").count(), 0);
+    await page.evaluate(() => {
+      window.restoreRemove = Storage.prototype.removeItem;
+      Storage.prototype.removeItem = () => { throw Error("Bloqueado"); };
+    });
     await clear.click();
+    await main.getByText(clearFailure).waitFor();
+    assert.deepEqual(JSON.parse(await persisted()), afterClear);
+    await page.evaluate(() => { Storage.prototype.removeItem = window.restoreRemove; });
+    await clear.click();
+    assert.equal(await main.getByText(clearFailure).count(), 0);
+    assert.equal(await main.getByText(saveFailure).count(), 0);
     assert.equal(await persisted(), null);
     assert.equal(await fare.inputValue(), "");
 
@@ -274,7 +333,8 @@ try {
     assert.match(await main.innerText(), /Un recorrido sin traslado conocido podría ajustarse/);
     assert.doesNotMatch(await main.innerText(), /superan tu presupuesto/);
 
-    if (width === 1440) {
+    {
+      await emptyBasket.click();
       scenario = "long";
       await page.reload();
       await budget.fill("10");
@@ -288,16 +348,34 @@ try {
       assert.match(await summary.innerText(), /Traslado\s+Q3\.00/);
       assert.match(await summary.innerText(), /Total estimado\s+Q5\.00/);
       assert.match(await summary.innerText(), /Te quedan\s+Q5\.00/);
-      const box = await summary.boundingBox();
-      const field = await fare.boundingBox();
-      assert.ok(box && field && box.x >= field.x + field.width);
-      for (const rect of [box, field]) assert.ok(rect.y >= 0 && rect.y + rect.height <= height);
-      await capture("desktop-long-fare");
-
+      if (width === 1440) {
+        const box = await summary.boundingBox();
+        const field = await fare.boundingBox();
+        assert.ok(box && field && box.x >= field.x + field.width);
+        for (const rect of [box, field]) assert.ok(rect.y >= 0 && rect.y + rect.height <= height);
+        await capture("desktop-long-fare");
+      }
       const cards = main.getByRole("article");
+      assert.equal(await cards.count(), 3);
+      const details = main.locator("details");
+      await quantity(0).fill("1");
+      await details.getByText("Ver 1 recorrido más", { exact: true }).waitFor();
+      await quantity(0).fill("2");
+      await details.getByText("Ver 7 recorridos más", { exact: true }).click();
+      for (const [field, value] of [[budget, "11"], [quantity(0), "3"], [fare, "4"]]) {
+        await field.fill(value);
+        assert.ok(await details.evaluate(el => el.open));
+      }
+      await quantity(0).fill("2");
+      await details.locator("summary").click();
+      await stop(3).check();
+      assert.ok(await card([stores[0], stores[3]]).isVisible());
+      assert.ok(await card([stores[0]]).isVisible());
+      assert.equal(await main.locator("article strong").filter({ hasText: "Mejor" }).count(), 1);
+      await details.locator("summary").click();
       const count = await cards.count();
       assert.ok(count >= 10);
-      for (const index of [0, Math.floor(count / 2), count - 1]) {
+      if (width === 1440) for (const index of [0, Math.floor(count / 2), count - 1]) {
         await cards.nth(index).evaluate(card => card.scrollIntoView({ block: "start" }));
         const overlaps = await summary.evaluate(panel => {
           const sticky = panel.getBoundingClientRect();
@@ -312,6 +390,57 @@ try {
       }
     }
 
+    await page.evaluate(key => {
+      const data = JSON.parse(localStorage.getItem(key));
+      data.quantities.despublicado = 99;
+      localStorage.setItem(key, JSON.stringify(data));
+    }, basketKey);
+    await page.reload();
+    await summary.getByText(/Subtotal de productos/).waitFor();
+    await page.evaluate(() => {
+      window.restoreStorage = Storage.prototype.removeItem;
+      Storage.prototype.removeItem = () => { throw Error("Bloqueado"); };
+    });
+    await quantity(0).fill("19");
+    const beforeEmpty = await savedBasket();
+    await emptyBasket.click();
+    await main.getByText(clearFailure).waitFor();
+    assert.deepEqual(await savedBasket(), beforeEmpty);
+    await page.evaluate(() => { Storage.prototype.removeItem = window.restoreStorage; });
+    await emptyBasket.click();
+    assert.equal(await savedBasket(), null);
+    assert.equal(await main.getByText(clearFailure).count(), 0);
+    await page.evaluate(() => {
+      window.restoreWrite = Storage.prototype.setItem;
+      Storage.prototype.setItem = () => { throw Error("Bloqueado"); };
+    });
+    await budget.fill("8");
+    await budget.blur();
+    await main.getByText(saveFailure).waitFor();
+    assert.equal(await budget.inputValue(), "8");
+    await page.evaluate(() => { Storage.prototype.setItem = window.restoreWrite; });
+    await budget.fill("9");
+    await budget.blur();
+    assert.equal((await savedBasket()).budget, 900);
+    assert.equal(await main.getByText(saveFailure).count(), 0);
+    scenario = "ambiguous";
+    await page.reload();
+    await quantity(0).fill("1");
+    await quantity(1).fill("1");
+    await stop(2).check();
+    await summary.getByText("Sucursales ambiguas en La Torre. Se excluyeron esas tiendas.").waitFor();
+    await summary.getByText("Faltan referencias para Harina Ejemplo 100 g.").waitFor();
+    await summary.getByText("Walmart no tiene precio de referencia para Harina Ejemplo 200 g. Sí hay en Paiz. Agrega una de esas tiendas o quita el producto.").waitFor();
+    assert.doesNotMatch(await summary.innerText(), /Subtotal|Total estimado|Quita una parada/);
+    await town.selectOption("Otro municipio");
+    await fare.fill("2.37");
+    await emptyBasket.click();
+    assert.equal(await town.inputValue(), "Otro municipio");
+    await stop(2).check();
+    assert.equal(await fare.inputValue(), "2.37");
+    const isolatedFares = await persisted();
+    await emptyBasket.click();
+    assert.equal(await persisted(), isolatedFares);
     for (scenario of ["empty", "error"]) {
       await page.reload();
       await main.getByText(scenario === "empty" ? /no hay/i : /no se pudo/i).first().waitFor();

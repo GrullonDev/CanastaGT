@@ -23,7 +23,7 @@
 .card input[type=checkbox] { width: 1.25rem; height: 1.25rem; accent-color: var(--verde); }
 .card label:has(input[inputmode=numeric]) { padding-top: .65rem; border-top: 1px solid var(--borde); }
 .card small, .summary small { display: block; color: var(--secundario); }
-.card a { color: var(--verde); }
+.card a { display: inline-flex; align-items: center; min-height: 44px; color: var(--verde); }
 .card li { padding-block: .5rem; border-bottom: 1px solid var(--borde); }
 .card .budget, .card .fare { display: grid; gap: .4rem; }
 .budget label { min-height: auto; }
@@ -58,3 +58,8 @@
   border-radius: 10px;
   padding: .6rem;
 }
+.intro button { margin-top: .75rem; }
+.intro button, .secondary button, .card input:not([type=checkbox]), .results summary { min-height: 44px; }
+.results summary { cursor: pointer; align-content: center; }
+.results summary:focus-visible { outline: 3px solid var(--verde); outline-offset: 2px; }
+.card [role=alert] { color: var(--error); }

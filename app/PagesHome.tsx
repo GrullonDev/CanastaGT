@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Escaparate } from "../components/Escaparate.tsx";
 import { BudgetBasket } from "../components/BudgetBasket.tsx";
 import { historicalPrices } from "../lib/budget-planner.ts";
@@ -14,6 +14,22 @@ type Catalog = { status: "loading" } | { status: "error"; message: string }
 
 export function PagesHome() {
   const [demo, setDemo] = useState(false);
+  const homeHeading = useRef<HTMLHeadingElement>(null);
+  const demoView = useRef<HTMLDivElement>(null);
+  const changedView = useRef(false);
+  function showDemo(open: boolean) {
+    changedView.current = true;
+    setDemo(open);
+  }
+  useEffect(() => {
+    if (!changedView.current) return;
+    const heading = demo ? demoView.current?.querySelector("h1, h2") : homeHeading.current;
+    if (heading instanceof HTMLElement) {
+      heading.tabIndex = -1;
+      heading.focus({ preventScroll: true });
+    }
+    window.scrollTo({ top: 0, behavior: "instant" });
+  }, [demo]);
   const [catalog, setCatalog] = useState<Catalog>({ status: "loading" });
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
@@ -37,8 +53,9 @@ export function PagesHome() {
     <div hidden={demo}>
       <main className={styles.home}>
         <header className={styles.intro}>
-          <h1>Arma tu canasta <span>sin salirte del presupuesto</span></h1>
+          <h1 ref={homeHeading}>Arma tu canasta <span>sin salirte del presupuesto</span></h1>
           <p>Ingresa cuánto puedes gastar, elige tus productos y suma el traslado antes de salir</p>
+          <button onClick={() => showDemo(true)}>Probar demo</button>
         </header>
         {catalog.status === "loading" && <p role="status">Consultando precios observados…</p>}
         {catalog.status === "error" && <div role="status">{catalog.message}{" "}
@@ -48,9 +65,9 @@ export function PagesHome() {
           : <p role="status">No hay precios históricos publicados para armar una canasta.</p>)}
       </main>
     </div>
-    {demo && <Escaparate state={fixture} />}
-    <div className={styles.secondary}><button onClick={() => setDemo(!demo)}>
-      {demo ? "Volver a mi canasta" : "Probar demo"}
-    </button></div>
+    {demo && <div ref={demoView}>
+      <div className={styles.secondary}><button onClick={() => showDemo(false)}>Volver a mi canasta</button></div>
+      <Escaparate state={fixture} />
+    </div>}
   </>;
 }

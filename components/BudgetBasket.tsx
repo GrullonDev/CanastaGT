@@ -1,7 +1,9 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { planBudget } from "../lib/budget-planner.ts";
+import { coverageMessage, routeOptions } from "../lib/route-options.ts";
+import { basketStorageKey, readBasket, writeBasket } from "../lib/saved-basket.ts";
 import { currentQuotes, emptyFares, fareStorageKey, hasSavedFares, readFares, routeKey, locationKey, municipalities, selectLocation, writeFare, zonesFor } from "../lib/saved-fares.ts";
 import type { SavedFares } from "../lib/saved-fares.ts";
 import { storeNames } from "../lib/storefront.ts";
@@ -20,7 +22,7 @@ function PlanTotals({ plan, isSelected }: { plan: Plan; isSelected: boolean }) {
       <p>Traslado <b>{formatoQ(plan.transport)}</b></p>
       <p className={styles.total}>Total estimado <b>{formatoQ(plan.total)}</b></p>
       <p className={styles.balance}>{plan.balance === 0 ? "Tu compra coincide exactamente con tu presupuesto." : <>{plan.balance > 0 ? "Te quedan" : "Te faltan"} <b>{formatoQ(Math.abs(plan.balance))}</b></>}</p>
-    </> : <p>{isSelected ? "No podemos darte ese valor de traslado en este momento" : "Falta indicar el traslado de este recorrido. Selecciona sus tiendas para agregarlo."}</p>}
+    </> : <p>{isSelected ? "Ingresa el traslado para ver el total." : "Falta indicar el traslado de este recorrido. Selecciona sus tiendas para agregarlo."}</p>}
   </>;
 }
 
@@ -47,11 +49,20 @@ export function BudgetBasket({ prices }: { prices: Prices }) {
   const [sessionQuotes, setSessionQuotes] = useState(new Map<string, string>());
   const [draft, setDraft] = useState<string | null>(null);
   const municipalitySelect = useRef<HTMLSelectElement>(null);
-  const clearing = useRef(false);
+  const clearing = useRef<"basket" | "fares" | null>(null);
   const latestSaved = useRef(saved);
-  const memoryOnly = useRef(false);
+  const ids = useMemo(() => new Set(prices.map(p => p.id)), [prices]);
+  const basketFieldEdited = useRef(false);
+  const budgetInput = useRef<HTMLInputElement>(null);
+  const [expanded, setExpanded] = useState(false);
+  const [warning, setWarning] = useState("");
+  const [fareUnsaved, setFareUnsaved] = useState(false);
+  const [retryClear, setRetryClear] = useState({ basket: false, fares: false });
+  const saveFailure = "No pudimos guardar en este dispositivo. Tus datos durarán hasta que recargues la página.";
+  const clearFailure = "No pudimos borrar los datos guardados en este dispositivo.";
+  const pendingFares = useRef<((latest: SavedFares) => SavedFares)[]>([]);
   const location = locationKey(municipality, zone);
-  const showFareStatus = Boolean(location) && draft === null;
+  const showFareStatus = Boolean(location) && draft === null && !fareUnsaved;
   const key = routeKey(stops);
   const quotes = currentQuotes(saved, location, sessionQuotes, key, draft);
 
@@ -64,29 +75,50 @@ export function BudgetBasket({ prices }: { prices: Prices }) {
       latestSaved.current = restored;
       setMunicipality(town);
       setZone(area);
-    } catch { memoryOnly.current = true; }
-  }, []);
-
-  function persist(update: (latest: SavedFares) => SavedFares) {
-    let latest = latestSaved.current;
-    if (!memoryOnly.current) {
-      try { latest = readFares(localStorage.getItem(fareStorageKey)); }
-      catch { memoryOnly.current = true; }
-    }
-    const next = update(latest);
-    latestSaved.current = next;
-    setSaved(next);
-    if (next === latest || memoryOnly.current) return;
+    } catch { /* Se reintenta al editar. */ }
     try {
+      const basket = readBasket(localStorage.getItem(basketStorageKey), ids);
+      setBudget(basket.budget === null ? "" : (basket.budget / 100).toFixed(2));
+      setQuantities(new Map(Object.entries(basket.quantities).map(([id, n]) => [id, String(n)])));
+      setStops(basket.stops);
+    } catch { /* Se reintenta al editar. */ }
+  }, [ids]);
+
+  function saveBasket(change: Parameters<typeof writeBasket>[2], deleting = false) {
+    if (clearing.current === "basket") return;
+    try {
+      writeBasket(localStorage, ids, change);
+      setWarning("");
+      setRetryClear(previous => ({ ...previous, basket: false }));
+    } catch {
+      setWarning(deleting ? clearFailure : saveFailure);
+      if (change === null) setRetryClear(previous => ({ ...previous, basket: true }));
+    }
+  }
+  function persist(update: (latest: SavedFares) => SavedFares, deleting = false) {
+    let next = update(latestSaved.current);
+    try {
+      const stored = readFares(localStorage.getItem(fareStorageKey));
+      next = update(pendingFares.current.reduce((value, edit) => edit(value), stored));
       if (hasSavedFares(next)) localStorage.setItem(fareStorageKey, JSON.stringify(next));
       else localStorage.removeItem(fareStorageKey);
-    } catch { memoryOnly.current = true; }
+      pendingFares.current = [];
+      setFareUnsaved(false);
+      setWarning("");
+      setRetryClear(previous => ({ ...previous, fares: false }));
+    } catch {
+      pendingFares.current.push(update);
+      setFareUnsaved(true);
+      setWarning(deleting ? clearFailure : saveFailure);
+    }
+    latestSaved.current = next;
+    setSaved(next);
   }
   function finishEdit() {
     if (draft === null) return sessionQuotes;
     setDraft(null);
     if (location) {
-      persist(latest => writeFare(latest, location, key, draft));
+      if (!draft.trim() || leerTraslado(draft).ok) persist(latest => writeFare(latest, location, key, draft), !draft.trim());
       return sessionQuotes;
     }
     const next = new Map(sessionQuotes);
@@ -105,18 +137,20 @@ export function BudgetBasket({ prices }: { prices: Prices }) {
     setMunicipality(town);
     setZone(area);
   }
-  function changeStops(next: string[]) {
+  function changeStops(store: string, checked: boolean) {
     finishEdit();
-    setStops(next);
+    setStops(checked ? [...stops, store] : stops.filter(s => s !== store));
+    saveBasket({ store, checked });
   }
   const variants = new Map(prices.map(p => [p.id, p]));
   const money = leerTraslado(budget);
   const basket = [];
   let error = "";
+  const quantityErrors = new Map<string, string>();
   for (const [id, raw] of quantities) {
     if (!raw.trim()) continue;
     const n = leerPaquetes(raw);
-    if (!n.ok) error = n.mensaje;
+    if (!n.ok) quantityErrors.set(id, n.mensaje);
     else if (n.paquetes) basket.push({ id, quantity: n.paquetes });
   }
   let fareError = "";
@@ -128,19 +162,13 @@ export function BudgetBasket({ prices }: { prices: Prices }) {
     else if (route === key) fareError = "Revisa el traslado del recorrido. " + fare.mensaje;
   }
   let result: Result | undefined;
-  if (money.ok && basket.length && !error && !fareError) {
+  const invalid = Boolean(budget.trim() && !money.ok || quantityErrors.size || fareError);
+  if (money.ok && basket.length && !invalid) {
     try { result = planBudget(money.centavos, basket, prices, fares); }
     catch { error = "No se pudo calcular la canasta con estas referencias y cantidades."; }
   }
-  // Una cotización en orden inverso no cubre el recorrido seleccionado.
-  const plans: Plan[] = result ? [...result.ranked, ...result.unavailable] : [];
-  const selected = plans.find(p => p.stops.length === stops.length && stops.every(s => p.stops.includes(s)));
-  if (selected && !plans.some(p => JSON.stringify(p.stops) === key && "total" in p)) {
-    const preview = { stops, allocations: selected.allocations, subtotal: selected.subtotal, status: "transporte-desconocido" as const };
-    const index = plans.findIndex(p => p === selected && !("total" in p));
-    if (index < 0) plans.push(preview);
-    else plans[index] = preview;
-  }
+  const { plans, selected, visible, more } = result ? routeOptions(result, stops) :
+    { plans: [], selected: undefined, visible: [], more: [] };
   // Cada orden de visita tiene su propia tarifa. El subtotal es común al grupo de tiendas.
   const uncertain = money.ok && result && plans.some(plan => {
     if (plan.subtotal > money.centavos) return false;
@@ -149,24 +177,53 @@ export function BudgetBasket({ prices }: { prices: Prices }) {
       p.stops.every(store => plan.stops.includes(store)));
     return quoted.length < orders;
   });
-  const summaryPlan = stops.length ? plans.find(p => JSON.stringify(p.stops) === key) : plans[0];
+  const summaryPlan = stops.length ? selected : plans[0];
+  const cards = (items: Plan[]) => items.map(p => <PlanCard key={routeKey(p.stops)} plan={p} isSelected={p === selected} best={p === result?.best} />);
+  const coverage = result && !selected && coverageMessage(result, stops, basket.map(p => p.id), prices);
   return <div className={styles.layout}>
     <div className={styles.inputs}>
       <section className={styles.card}>
         <h2>Presupuesto</h2>
         <div className={styles.budget}>
           <label htmlFor="basket-budget">Presupuesto (Q)</label>
-          <span><b aria-hidden="true">Q</b><input id="basket-budget" inputMode="decimal" placeholder="0.00" value={budget} onChange={e => setBudget(e.target.value)} /></span>
+          <span><b aria-hidden="true">Q</b><input ref={budgetInput} aria-invalid={Boolean(budget.trim() && !money.ok)} aria-describedby={budget.trim() && !money.ok ? "budget-error" : undefined}
+            onBlur={() => {
+              if (!basketFieldEdited.current) return;
+              basketFieldEdited.current = false;
+              if (!budget.trim()) saveBasket({ budget: null }, true);
+              else if (money.ok) saveBasket({ budget: money.centavos });
+            }} id="basket-budget" inputMode="decimal" placeholder="0.00" value={budget} onChange={e => { basketFieldEdited.current = true; setBudget(e.target.value); }} /></span>
         </div>
-        {budget && !money.ok && <p role="alert">{money.mensaje}</p>}
+        {budget.trim() && !money.ok && <p id="budget-error" role="alert">{money.mensaje.replace("El traslado", "El presupuesto")}</p>}
+        {!warning && <small>Guardamos tu canasta solo en este dispositivo.</small>}
+        {(budget || [...quantities.values()].some(Boolean) || stops.length > 0 || retryClear.basket) && <button type="button" onMouseDown={e => e.preventDefault()} onClick={() => {
+          finishEdit();
+          clearing.current = "basket";
+          budgetInput.current?.focus();
+          clearing.current = null;
+          basketFieldEdited.current = false;
+          setBudget("");
+          setQuantities(new Map());
+          setStops([]);
+          saveBasket(null, true);
+        }}>Vaciar canasta</button>}
       </section>
       <section className={styles.card}>
         <h2>Productos</h2>
         <p>Indica cuántos paquetes quieres de cada presentación.</p>
-        {[...variants.values()].map(p => <label key={p.id}><span><b>{p.name}</b><small>{p.brand} · {p.size} {p.unit}</small></span>
+        {[...variants.values()].map((p, i) => <div key={p.id}><label><span><b>{p.name}</b><small>{p.brand} · {p.size} {p.unit}</small></span>
           <input aria-label={`Cantidad de ${label(p)}`} inputMode="numeric" placeholder="0"
-            value={quantities.get(p.id) ?? ""} onChange={e => setQuantities(new Map(quantities).set(p.id, e.target.value))} />
-        </label>)}
+            aria-invalid={quantityErrors.has(p.id)} aria-describedby={quantityErrors.has(p.id) ? `quantity-error-${i}` : undefined}
+            onBlur={e => {
+              if (!basketFieldEdited.current) return;
+              basketFieldEdited.current = false;
+              const raw = e.target.value;
+              const n = leerPaquetes(raw);
+              if (!raw.trim()) saveBasket({ id: p.id, quantity: null }, true);
+              else if (n.ok) saveBasket({ id: p.id, quantity: n.paquetes });
+            }}
+            value={quantities.get(p.id) ?? ""} onChange={e => { basketFieldEdited.current = true; setQuantities(new Map(quantities).set(p.id, e.target.value)); }} />
+        </label>{quantityErrors.has(p.id) && <p id={`quantity-error-${i}`} role="alert">{quantityErrors.get(p.id)}</p>}</div>)}
       </section>
       <section className={styles.card}>
         <h2>Traslado</h2><p>Marca las tiendas en el orden de visita. Puedes comparar la canasta aunque desconozcas el traslado.</p>
@@ -183,10 +240,10 @@ export function BudgetBasket({ prices }: { prices: Prices }) {
           </select>
         </label>}
         <small>Si eliges tu zona, guardamos tu ubicación y tus traslados solo en este dispositivo.</small>
-        {hasSavedFares(saved) && <button type="button" onMouseDown={e => e.preventDefault()} onClick={() => {
-          clearing.current = true;
+        {(hasSavedFares(saved) || retryClear.fares) && <button type="button" onMouseDown={e => e.preventDefault()} onClick={() => {
+          clearing.current = "fares";
           municipalitySelect.current?.focus();
-          clearing.current = false;
+          clearing.current = null;
           setDraft(null);
           setSessionQuotes(new Map());
           setMunicipality("");
@@ -194,11 +251,20 @@ export function BudgetBasket({ prices }: { prices: Prices }) {
           const empty = emptyFares();
           latestSaved.current = empty;
           setSaved(empty);
-          try { localStorage.removeItem(fareStorageKey); }
-          catch { memoryOnly.current = true; }
+          pendingFares.current = [];
+          try {
+            localStorage.removeItem(fareStorageKey);
+            setFareUnsaved(false);
+            setWarning("");
+            setRetryClear(previous => ({ ...previous, fares: false }));
+          } catch {
+            pendingFares.current.push(emptyFares);
+            setWarning(clearFailure);
+            setRetryClear(previous => ({ ...previous, fares: true }));
+          }
         }}>Borrar ubicación y traslados guardados</button>}
         {storeNames.map(store => <label key={store}><input type="checkbox" checked={stops.includes(store)}
-          onChange={e => changeStops(e.target.checked ? [...stops, store] : stops.filter(s => s !== store))} />{store}</label>)}
+          onChange={e => changeStops(store, e.target.checked)} />{store}</label>)}
         {stops.length > 0 && <><strong>{stops.join(" → ")}</strong>
           <label className={styles.fare}>Traslado del recorrido (Q)<input aria-invalid={Boolean(fareError)} aria-describedby={[showFareStatus && "fare-status", fareError && "fare-error"].filter(Boolean).join(" ") || undefined} inputMode="decimal" value={quotes.get(key) ?? ""}
             onChange={e => setDraft(e.target.value)} onBlur={() => {
@@ -211,25 +277,31 @@ export function BudgetBasket({ prices }: { prices: Prices }) {
           <small>Déjalo en blanco si no lo conoces. Escribe 0 si el traslado es gratuito.</small>
         </>}
       </section>
+    {warning && <p role="status">{warning}</p>}
     {error && <p role="alert">{error}</p>}
     </div>
     <div className={styles.summaryColumn}>
       <section className={styles.summary} aria-labelledby="summary-heading"><h2 id="summary-heading">Resumen de tu compra</h2>
         <small>Estimación con precios históricos. Los precios pueden haber cambiado y no confirmamos existencias. Consulta la fecha y la fuente en cada recorrido.</small>
-        {fareError && <p>Corrige el importe del traslado para ver la estimación.</p>}
-        {!result && !error && !fareError && <p>Ingresa un presupuesto y la cantidad de al menos un producto para ver la estimación.</p>}
+        {invalid && <p>Corrige los campos marcados para ver la estimación.</p>}
+        {!result && !error && !invalid && <p>Ingresa un presupuesto y la cantidad de al menos un producto para ver la estimación.</p>}
         {summaryPlan && <><strong>{summaryPlan.stops.join(" → ")}</strong><PlanTotals plan={summaryPlan} isSelected={stops.length > 0} /></>}
         {result && <>
         {result.ambiguousStores.length > 0 && <p>Sucursales ambiguas en {result.ambiguousStores.join(", ")}. Se excluyeron esas tiendas.</p>}
-        {result.missingIds.length > 0 && <p>Faltan referencias para {result.missingIds.map(id => label(variants.get(id)!)).join(", ")}.</p>}
-        {stops.length > 0 && !selected && <p>El recorrido seleccionado no cubre la canasta completa usando todas sus paradas.</p>}
+        {result.missingIds.length > 0 && <p>Faltan referencias para {result.missingIds.map(id => variants.has(id) ? label(variants.get(id)!) : id).join(", ")}.</p>}
+        {coverage && <p>{coverage}</p>}
         {uncertain && !result.ranked.some(p => p.balance >= 0) && <p>Un recorrido sin traslado conocido podría ajustarse a tu presupuesto.</p>}
         {result.decision === "presupuesto-insuficiente" && !uncertain && <p>Las estimaciones de la canasta completa superan tu presupuesto.</p>}
         </>}
       </section>
     </div>
     {result && plans.length > 0 && <section className={styles.results}><h2>Detalle de los recorridos</h2>
-      <div className={styles.plans}>{plans.map(p => <PlanCard key={JSON.stringify(p.stops)} plan={p} isSelected={stops.length > 0 && p === summaryPlan} best={p === result.best} />)}</div>
+      {(expanded ? plans : visible).some(p => !("total" in p)) && <p>Los recorridos sin traslado se ordenan solo por el precio de los productos. El traslado puede cambiar cuál te conviene.</p>}
+      <div className={styles.plans}>{cards(visible)}</div>
+      {more.length > 0 && <details open={expanded} onToggle={e => setExpanded(e.currentTarget.open)}>
+        <summary>Ver {more.length} {more.length === 1 ? "recorrido" : "recorridos"} más</summary>
+        <div className={styles.plans}>{cards(more)}</div>
+      </details>}
     </section>}
   </div>;
 }
