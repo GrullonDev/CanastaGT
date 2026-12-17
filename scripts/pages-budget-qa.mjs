@@ -22,14 +22,15 @@ const browser = await chromium.launch({ channel: "chrome", headless: true });
 try {
   console.log("Chrome", browser.version());
   for (const [width, height] of [[390, 844], [1440, 1000]]) {
-    const page = await browser.newPage({ viewport: { width, height }, isMobile: width === 390, serviceWorkers: "block" });
+    const context = await browser.newContext({ viewport: { width, height }, isMobile: width === 390, serviceWorkers: "block" });
+    const page = await context.newPage();
     page.setDefaultTimeout(7000);
     const failures = [];
     page.on("pageerror", error => failures.push(error.message));
     let scenario = "approved";
     let release;
     const loading = new Promise(done => { release = done; });
-    await page.route("**/*", async route => {
+    await context.route("**/*", async route => {
       const request = route.request();
       if (request.url() === endpoint) {
         assert.equal(request.method(), "GET");
@@ -146,14 +147,19 @@ try {
     await card([...stores.slice(1), stores[0]]).getByText(unknown).waitFor();
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
 
-    const zone = page.getByRole("combobox", { name: "Tu zona (Ciudad de Guatemala)" });
-    const clear = page.getByRole("button", { name: "Borrar zona y traslados guardados" });
-    const storageKey = "canastagt.saved-fares.v1";
-    assert.equal(await zone.inputValue(), "");
+    const town = page.getByRole("combobox", { name: "Tu municipio", exact: true });
+    const zone = page.getByRole("combobox", { name: "Tu zona", exact: true });
+    const clear = page.getByRole("button", { name: "Borrar ubicación y traslados guardados" });
+    const storageKey = "canastagt.saved-fares.v2";
+    assert.equal(await town.inputValue(), "");
+    assert.equal(await zone.count(), 0);
     assert.equal(await clear.count(), 0);
     assert.equal(await page.evaluate(key => localStorage.getItem(key), storageKey), null);
-    await zone.selectOption("Zona 1");
     await fare.fill("1.25");
+    await town.selectOption("Ciudad de Guatemala");
+    assert.equal(await page.evaluate(key => localStorage.getItem(key), storageKey), null);
+    await zone.selectOption("Zona 1");
+    assert.equal(await fare.inputValue(), "1.25");
     await zone.selectOption("Zona 2");
     assert.equal(await fare.inputValue(), "");
     await page.getByText("Aún no tienes un traslado guardado para esta zona y este recorrido.").waitFor();
@@ -161,31 +167,68 @@ try {
     await fare.fill("0");
     await zone.selectOption("Zona 1");
     assert.equal(await fare.inputValue(), "1.25");
-    await page.getByText("Usamos el traslado que guardaste para Zona 1. Puedes cambiarlo.").waitFor();
-    await fare.fill("-1");
+    await page.getByText("Usamos el traslado que guardaste para Ciudad de Guatemala, Zona 1. Puedes cambiarlo.").waitFor();
+    await fare.fill("25");
+    await fare.blur();
+    const persisted = () => page.evaluate(key => localStorage.getItem(key), storageKey);
+    const baseline = await persisted();
+    for (const invalid of ["5-10", "1,000.00", "3.555"]) {
+      await fare.fill("");
+      for (const character of invalid) {
+        await fare.pressSequentially(character);
+        assert.equal(await persisted(), baseline);
+      }
+      assert.equal(await fare.getAttribute("aria-describedby"), "fare-status fare-error");
+      await stop(0).uncheck();
+      await stop(0).check();
+      assert.equal(await fare.inputValue(), "25.00");
+    }
+    await town.selectOption("Mixco");
+    await zone.selectOption("Zona 1");
+    assert.equal(await fare.inputValue(), "");
+    await fare.fill("8");
+    await town.selectOption("Ciudad de Guatemala");
+    await zone.selectOption("Zona 1");
+    assert.equal(await fare.inputValue(), "25.00");
+    await fare.fill("2");
     await page.reload();
     await zone.locator('option:checked').filter({ hasText: /^Zona 1$/ }).waitFor({ state: "attached" });
     assert.equal(await zone.inputValue(), "Zona 1");
     for (const i of [1, 2, 3, 0]) await stop(i).check();
-    assert.equal(await fare.inputValue(), "1.25");
+    assert.equal(await fare.inputValue(), "25.00");
     await fare.fill("");
     await zone.selectOption("Zona 2");
     assert.equal(await fare.inputValue(), "0.00");
     await zone.selectOption("Zona 1");
     assert.equal(await fare.inputValue(), "");
-    for (const control of [zone, clear, fare]) assert.ok((await control.boundingBox()).height >= 44);
+    for (const select of [town, zone]) assert.ok(await select.evaluate(el => parseFloat(getComputedStyle(el).fontSize) >= 16));
+    for (const control of [town, zone, clear, fare]) assert.ok((await control.boundingBox()).height >= 44);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
     await clear.click();
-    assert.equal(await zone.inputValue(), "");
+    assert.ok(await town.evaluate(el => el === document.activeElement));
+    assert.equal(await town.inputValue(), "");
+    assert.equal(await zone.count(), 0);
     assert.equal(await clear.count(), 0);
     assert.equal(await page.evaluate(key => localStorage.getItem(key), storageKey), null);
     await page.evaluate(key => localStorage.setItem(key, "{"), storageKey);
     await page.reload();
-    await zone.waitFor();
-    assert.equal(await zone.inputValue(), "");
-    await zone.selectOption("Otro municipio");
+    await town.waitFor();
+    assert.equal(await town.inputValue(), "");
+    assert.equal(await zone.count(), 0);
+    await town.selectOption("Otro municipio");
     await stop(0).check();
     await fare.fill("3");
+    await fare.blur();
+    const peer = await page.context().newPage();
+    await peer.goto(page.url());
+    await peer.getByRole("button", { name: "Borrar ubicación y traslados guardados" }).click();
+    await peer.close();
+    await stop(1).check();
+    await fare.fill("4");
+    await fare.blur();
+    const afterClear = JSON.parse(await persisted());
+    assert.deepEqual(afterClear.fares, { "Otro municipio": { [JSON.stringify(stores.slice(0, 2))]: 400 } });
+    assert.equal(afterClear.location, "");
     await clear.click();
     assert.equal(await fare.inputValue(), "");
 
@@ -249,7 +292,7 @@ try {
     await page.getByRole("button", { name: "Probar demo", exact: true }).click();
     await page.getByRole("heading", { name: "¿Una tienda o dos?", exact: true }).waitFor();
     assert.deepEqual(failures, []);
-    await page.close();
+    await context.close();
     console.log(width, "presupuesto, recorridos, cuatro paradas y estados OK");
   }
 } finally {

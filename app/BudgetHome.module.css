@@ -49,3 +49,12 @@
 .card .zone { display: grid; gap: .4rem; }
 .zone select, .card button, .card .fare input { min-height: 44px; }
 .zone select:focus-visible, .card button:focus-visible { outline: 3px solid var(--verde); outline-offset: 2px; }
+.zone select {
+  font: inherit;
+  font-size: max(1rem, 16px);
+  color: var(--texto);
+  background: white;
+  border: 1px solid var(--control);
+  border-radius: 10px;
+  padding: .6rem;
+}

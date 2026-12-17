@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { planBudget } from "../lib/budget-planner.ts";
-import { currentQuotes, emptyFares, fareStorageKey, hasSavedFares, readFares, routeKey, selectZone, writeFare, zones } from "../lib/saved-fares.ts";
+import { currentQuotes, emptyFares, fareStorageKey, hasSavedFares, readFares, routeKey, locationKey, municipalities, selectLocation, writeFare, zonesFor } from "../lib/saved-fares.ts";
 import type { SavedFares } from "../lib/saved-fares.ts";
 import { storeNames } from "../lib/storefront.ts";
 import { fechaCorta, formatoQ, leerPaquetes, leerTraslado } from "./formato.ts";
@@ -42,36 +42,69 @@ export function BudgetBasket({ prices }: { prices: Prices }) {
   const [quantities, setQuantities] = useState<Map<string, string>>(new Map());
   const [stops, setStops] = useState<string[]>([]);
   const [saved, setSaved] = useState(emptyFares);
-  const [drafts, setDrafts] = useState<Map<string, string>>(new Map());
+  const [municipality, setMunicipality] = useState("");
+  const [zone, setZone] = useState("");
+  const [sessionQuotes, setSessionQuotes] = useState(new Map<string, string>());
+  const [draft, setDraft] = useState<string | null>(null);
+  const municipalitySelect = useRef<HTMLSelectElement>(null);
+  const latestSaved = useRef(saved);
+  const memoryOnly = useRef(false);
+  const location = locationKey(municipality, zone);
+  const key = routeKey(stops);
+  const quotes = currentQuotes(saved, location, sessionQuotes, key, draft);
+
   useEffect(() => {
     try {
       const restored = readFares(localStorage.getItem(fareStorageKey));
+      const [town, area = ""] = restored.location.split(", ");
       // eslint-disable-next-line react-hooks/set-state-in-effect -- El almacenamiento solo se lee tras montar.
       setSaved(restored);
-    } catch { /* El formulario también funciona en memoria. */ }
+      latestSaved.current = restored;
+      setMunicipality(town);
+      setZone(area);
+    } catch { memoryOnly.current = true; }
   }, []);
 
-  function persist(next: SavedFares) {
+  function persist(update: (latest: SavedFares) => SavedFares) {
+    let latest = latestSaved.current;
+    if (!memoryOnly.current) {
+      try { latest = readFares(localStorage.getItem(fareStorageKey)); }
+      catch { memoryOnly.current = true; }
+    }
+    const next = update(latest);
+    latestSaved.current = next;
     setSaved(next);
+    if (next === latest || memoryOnly.current) return;
     try {
       if (hasSavedFares(next)) localStorage.setItem(fareStorageKey, JSON.stringify(next));
       else localStorage.removeItem(fareStorageKey);
-    } catch { /* Conserva los cambios en memoria si el navegador bloquea el acceso. */ }
+    } catch { memoryOnly.current = true; }
   }
-  const key = routeKey(stops);
-  const quotes = currentQuotes(saved, drafts);
-  function changeFare(raw: string) {
-    setDrafts(new Map(drafts).set(key, raw));
-    const next = writeFare(saved, key, raw);
-    if (next !== saved) persist(next);
+  function finishEdit() {
+    if (draft === null) return sessionQuotes;
+    setDraft(null);
+    if (location) {
+      persist(latest => writeFare(latest, location, key, draft));
+      return sessionQuotes;
+    }
+    const next = new Map(sessionQuotes);
+    if (!draft.trim()) next.delete(key);
+    else if (leerTraslado(draft).ok) next.set(key, draft);
+    setSessionQuotes(next);
+    return next;
   }
-  function changeZone(zone: string) {
-    const next = selectZone(saved, zone, drafts);
-    setDrafts(next.drafts);
-    persist(next.saved);
+  function changeLocation(town: string, area: string) {
+    const session = finishEdit();
+    const next = locationKey(town, area);
+    if (next) {
+      persist(latest => selectLocation(latest, next, session));
+      setSessionQuotes(new Map());
+    }
+    setMunicipality(town);
+    setZone(area);
   }
   function changeStops(next: string[]) {
-    if (saved.zone) setDrafts(new Map());
+    finishEdit();
     setStops(next);
   }
   const variants = new Map(prices.map(p => [p.id, p]));
@@ -135,24 +168,34 @@ export function BudgetBasket({ prices }: { prices: Prices }) {
       </section>
       <section className={styles.card}>
         <h2>Traslado</h2><p>Marca las tiendas en el orden de visita. Puedes comparar la canasta aunque desconozcas el traslado.</p>
-        <label className={styles.zone}>Tu zona (Ciudad de Guatemala)
-          <select value={saved.zone} onChange={e => changeZone(e.target.value)}>
+        <label className={styles.zone}>Tu municipio
+          <select ref={municipalitySelect} value={municipality} onChange={e => changeLocation(e.target.value, "")}>
             <option value="">Sin especificar</option>
-            {zones.map(zone => <option key={zone}>{zone}</option>)}
+            {municipalities.map(town => <option key={town}>{town}</option>)}
           </select>
         </label>
-        <small>Tu zona y tus traslados se guardan solo en este dispositivo.</small>
+        {zonesFor(municipality).length > 0 && <label className={styles.zone}>Tu zona
+          <select value={zone} onChange={e => changeLocation(municipality, e.target.value)}>
+            <option value="">Sin especificar</option>
+            {zonesFor(municipality).map(area => <option key={area}>{area}</option>)}
+          </select>
+        </label>}
+        <small>Si eliges tu zona, guardamos tu ubicación y tus traslados solo en este dispositivo.</small>
         {hasSavedFares(saved) && <button type="button" onClick={() => {
-          setDrafts(new Map());
-          persist(emptyFares());
-        }}>Borrar zona y traslados guardados</button>}
+          setDraft(null);
+          setSessionQuotes(new Map());
+          setMunicipality("");
+          setZone("");
+          persist(emptyFares);
+          municipalitySelect.current?.focus();
+        }}>Borrar ubicación y traslados guardados</button>}
         {storeNames.map(store => <label key={store}><input type="checkbox" checked={stops.includes(store)}
           onChange={e => changeStops(e.target.checked ? [...stops, store] : stops.filter(s => s !== store))} />{store}</label>)}
         {stops.length > 0 && <><strong>{stops.join(" → ")}</strong>
-          <label className={styles.fare}>Traslado del recorrido (Q)<input aria-invalid={Boolean(fareError)} aria-describedby={fareError ? "fare-error" : undefined} inputMode="decimal" value={quotes.get(key) ?? ""}
-            onChange={e => changeFare(e.target.value)} placeholder="Desconocido" /></label>
-          {saved.zone && !drafts.get(key)?.trim() && <small>{saved.fares[saved.zone]?.[key] !== undefined
-            ? `Usamos el traslado que guardaste para ${saved.zone}. Puedes cambiarlo.`
+          <label className={styles.fare}>Traslado del recorrido (Q)<input aria-invalid={Boolean(fareError)} aria-describedby={[location && "fare-status", fareError && "fare-error"].filter(Boolean).join(" ") || undefined} inputMode="decimal" value={quotes.get(key) ?? ""}
+            onChange={e => setDraft(e.target.value)} onBlur={finishEdit} placeholder="Desconocido" /></label>
+          {location && <small id="fare-status">{saved.fares[location]?.[key] !== undefined
+            ? `Usamos el traslado que guardaste para ${location}. Puedes cambiarlo.`
             : "Aún no tienes un traslado guardado para esta zona y este recorrido."}</small>}
           {fareError && <p id="fare-error" role="alert">{fareError}</p>}
           <small>Déjalo en blanco si no lo conoces. Escribe 0 si el traslado es gratuito.</small>
