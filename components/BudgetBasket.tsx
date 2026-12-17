@@ -115,7 +115,7 @@ export function BudgetBasket({ prices }: { prices: Prices }) {
     </div>
     <div className={styles.summaryColumn}>
       <section className={styles.summary} aria-labelledby="summary-heading"><h2 id="summary-heading">Resumen de tu compra</h2>
-        <small>Estimación con precios históricos. Consulta la fecha y la fuente en cada recorrido.</small>
+        <small>Estimación con precios históricos. Los precios pueden haber cambiado y no confirmamos existencias. Consulta la fecha y la fuente en cada recorrido.</small>
         {fareError && <p>Corrige el importe del traslado para ver la estimación.</p>}
         {!result && !error && !fareError && <p>Ingresa un presupuesto y la cantidad de al menos un producto para ver la estimación.</p>}
         {summaryPlan && <><strong>{summaryPlan.stops.join(" → ")}</strong><PlanTotals plan={summaryPlan} /></>}
