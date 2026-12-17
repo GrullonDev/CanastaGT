@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { planBudget } from "../lib/budget-planner.ts";
 import { coverageMessage, routeOptions } from "../lib/route-options.ts";
-import { basketStorageKey, readBasket, writeBasket } from "../lib/saved-basket.ts";
+import { type BasketChange, basketStorageKey, readBasket, writeBasket } from "../lib/saved-basket.ts";
 import { currentQuotes, emptyFares, fareStorageKey, hasSavedFares, readFares, routeKey, locationKey, municipalities, selectLocation, writeFare, zonesFor } from "../lib/saved-fares.ts";
 import type { SavedFares } from "../lib/saved-fares.ts";
 import { storeNames } from "../lib/storefront.ts";
@@ -39,6 +39,26 @@ function PlanCard({ plan, best, isSelected }: { plan: Plan; best: boolean; isSel
   </article>;
 }
 
+const saveFailure = "No pudimos guardar en este dispositivo. Tus datos durarán hasta que recargues la página.";
+const clearFailure = "No pudimos borrar los datos guardados en este dispositivo.";
+
+function usePendingWrites<T>() {
+  const pending = useRef<T[]>([]);
+  const [warning, setWarning] = useState("");
+  function write(change: T, commit: (changes: T[]) => void, deleting: boolean, reset: boolean) {
+    const changes = reset ? [change] : [...pending.current, change];
+    try {
+      commit(changes);
+      pending.current = [];
+      setWarning("");
+    } catch {
+      pending.current = changes;
+      setWarning(previous => deleting || previous === clearFailure ? clearFailure : saveFailure);
+    }
+  }
+  return { write, warning, setWarning };
+}
+
 export function BudgetBasket({ prices }: { prices: Prices }) {
   const [budget, setBudget] = useState("");
   const [quantities, setQuantities] = useState<Map<string, string>>(new Map());
@@ -55,17 +75,15 @@ export function BudgetBasket({ prices }: { prices: Prices }) {
   const basketFieldEdited = useRef(false);
   const budgetInput = useRef<HTMLInputElement>(null);
   const [expanded, setExpanded] = useState(false);
-  const [warning, setWarning] = useState("");
-  const [fareUnsaved, setFareUnsaved] = useState(false);
-  const [retryClear, setRetryClear] = useState({ basket: false, fares: false });
-  const saveFailure = "No pudimos guardar en este dispositivo. Tus datos durarán hasta que recargues la página.";
-  const clearFailure = "No pudimos borrar los datos guardados en este dispositivo.";
-  const pendingFares = useRef<((latest: SavedFares) => SavedFares)[]>([]);
+  const basketWrites = usePendingWrites<BasketChange | null>();
+  const fareWrites = usePendingWrites<(latest: SavedFares) => SavedFares>();
   const location = locationKey(municipality, zone);
-  const showFareStatus = Boolean(location) && draft === null && !fareUnsaved;
+  const showFareStatus = Boolean(location) && draft === null && !fareWrites.warning;
   const key = routeKey(stops);
   const quotes = currentQuotes(saved, location, sessionQuotes, key, draft);
 
+  const { setWarning: warnBasket } = basketWrites;
+  const { setWarning: warnFares } = fareWrites;
   useEffect(() => {
     try {
       const restored = readFares(localStorage.getItem(fareStorageKey));
@@ -75,42 +93,32 @@ export function BudgetBasket({ prices }: { prices: Prices }) {
       latestSaved.current = restored;
       setMunicipality(town);
       setZone(area);
-    } catch { /* Se reintenta al editar. */ }
+    } catch { warnFares(saveFailure); }
     try {
       const basket = readBasket(localStorage.getItem(basketStorageKey), ids);
       setBudget(basket.budget === null ? "" : (basket.budget / 100).toFixed(2));
       setQuantities(new Map(Object.entries(basket.quantities).map(([id, n]) => [id, String(n)])));
       setStops(basket.stops);
-    } catch { /* Se reintenta al editar. */ }
-  }, [ids]);
+    } catch { warnBasket(saveFailure); }
+  }, [ids, warnBasket, warnFares]);
 
-  function saveBasket(change: Parameters<typeof writeBasket>[2], deleting = false) {
+  function saveBasket(change: BasketChange | null, deleting = false) {
     if (clearing.current === "basket") return;
-    try {
-      writeBasket(localStorage, ids, change);
-      setWarning("");
-      setRetryClear(previous => ({ ...previous, basket: false }));
-    } catch {
-      setWarning(deleting ? clearFailure : saveFailure);
-      if (change === null) setRetryClear(previous => ({ ...previous, basket: true }));
-    }
+    basketWrites.write(change, edits => writeBasket(localStorage, ids, ...edits), deleting, change === null);
   }
   function persist(update: (latest: SavedFares) => SavedFares, deleting = false) {
     let next = update(latestSaved.current);
-    try {
+    const reset = update === emptyFares;
+    fareWrites.write(update, edits => {
+      if (reset) {
+        localStorage.removeItem(fareStorageKey);
+        return;
+      }
       const stored = readFares(localStorage.getItem(fareStorageKey));
-      next = update(pendingFares.current.reduce((value, edit) => edit(value), stored));
+      next = edits.reduce((value, edit) => edit(value), stored);
       if (hasSavedFares(next)) localStorage.setItem(fareStorageKey, JSON.stringify(next));
       else localStorage.removeItem(fareStorageKey);
-      pendingFares.current = [];
-      setFareUnsaved(false);
-      setWarning("");
-      setRetryClear(previous => ({ ...previous, fares: false }));
-    } catch {
-      pendingFares.current.push(update);
-      setFareUnsaved(true);
-      setWarning(deleting ? clearFailure : saveFailure);
-    }
+    }, deleting, reset);
     latestSaved.current = next;
     setSaved(next);
   }
@@ -195,8 +203,8 @@ export function BudgetBasket({ prices }: { prices: Prices }) {
             }} id="basket-budget" inputMode="decimal" placeholder="0.00" value={budget} onChange={e => { basketFieldEdited.current = true; setBudget(e.target.value); }} /></span>
         </div>
         {budget.trim() && !money.ok && <p id="budget-error" role="alert">{money.mensaje.replace("El traslado", "El presupuesto")}</p>}
-        {!warning && <small>Guardamos tu canasta solo en este dispositivo.</small>}
-        {(budget || [...quantities.values()].some(Boolean) || stops.length > 0 || retryClear.basket) && <button type="button" onMouseDown={e => e.preventDefault()} onClick={() => {
+        {basketWrites.warning ? <p role="status">{basketWrites.warning}</p> : <small>Guardamos tu canasta solo en este dispositivo.</small>}
+        {(budget || [...quantities.values()].some(Boolean) || stops.length > 0 || basketWrites.warning === clearFailure) && <button type="button" onMouseDown={e => e.preventDefault()} onClick={() => {
           finishEdit();
           clearing.current = "basket";
           budgetInput.current?.focus();
@@ -239,8 +247,8 @@ export function BudgetBasket({ prices }: { prices: Prices }) {
             {zonesFor(municipality).map(area => <option key={area}>{area}</option>)}
           </select>
         </label>}
-        <small>Si eliges tu zona, guardamos tu ubicación y tus traslados solo en este dispositivo.</small>
-        {(hasSavedFares(saved) || retryClear.fares) && <button type="button" onMouseDown={e => e.preventDefault()} onClick={() => {
+        {fareWrites.warning ? <p role="status">{fareWrites.warning}</p> : <small>Si eliges tu zona, guardamos tu ubicación y tus traslados solo en este dispositivo.</small>}
+        {(hasSavedFares(saved) || fareWrites.warning === clearFailure) && <button type="button" onMouseDown={e => e.preventDefault()} onClick={() => {
           clearing.current = "fares";
           municipalitySelect.current?.focus();
           clearing.current = null;
@@ -248,20 +256,7 @@ export function BudgetBasket({ prices }: { prices: Prices }) {
           setSessionQuotes(new Map());
           setMunicipality("");
           setZone("");
-          const empty = emptyFares();
-          latestSaved.current = empty;
-          setSaved(empty);
-          pendingFares.current = [];
-          try {
-            localStorage.removeItem(fareStorageKey);
-            setFareUnsaved(false);
-            setWarning("");
-            setRetryClear(previous => ({ ...previous, fares: false }));
-          } catch {
-            pendingFares.current.push(emptyFares);
-            setWarning(clearFailure);
-            setRetryClear(previous => ({ ...previous, fares: true }));
-          }
+          persist(emptyFares, true);
         }}>Borrar ubicación y traslados guardados</button>}
         {storeNames.map(store => <label key={store}><input type="checkbox" checked={stops.includes(store)}
           onChange={e => changeStops(store, e.target.checked)} />{store}</label>)}
@@ -277,7 +272,6 @@ export function BudgetBasket({ prices }: { prices: Prices }) {
           <small>Déjalo en blanco si no lo conoces. Escribe 0 si el traslado es gratuito.</small>
         </>}
       </section>
-    {warning && <p role="status">{warning}</p>}
     {error && <p role="alert">{error}</p>}
     </div>
     <div className={styles.summaryColumn}>

@@ -35,8 +35,9 @@ export function coverageMessage(result: Result, stops: string[], ids: string[], 
     const stores = storeNames.filter(s => rows.some(p => p.store === s));
     if (!rows.length || stores.some(s => eligible.includes(s))) continue;
     const p = rows[0];
-    const subject = stops.length === 1 ? stops[0] + " no" : "Ninguna de las tiendas elegidas";
-    messages.push(subject + " tiene precio de referencia para " + [p.name, p.brand, p.size, p.unit].join(" ") +
+    const subject = eligible.length === 1 ? eligible[0] + " no tiene" : eligible.length < stops.length
+      ? new Intl.ListFormat("es").format(eligible) + " no tienen" : "Ninguna de las tiendas elegidas tiene";
+    messages.push(subject + " precio de referencia para " + [p.name, p.brand, p.size, p.unit].join(" ") +
       ". Sí hay en " + new Intl.ListFormat("es").format(stores) + ".");
   }
   if (messages.length) return messages.join(" ") + " Agrega una de esas tiendas o quita el producto.";

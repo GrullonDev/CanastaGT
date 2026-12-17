@@ -36,3 +36,11 @@ test("cobertura por presentación, paradas sobrantes y referencias excluidas", (
   assert.match(coverageMessage(excluded, [stores[0]], ["a","b"], rows), /Sí hay en Walmart\./);
   assert.equal(coverageMessage(excluded, ["Paiz"], ["b"], rows), "");
 });
+
+test("nombra solo las tiendas válidas si se eligió una ambigua", () => {
+  const rows = [prices[1]];
+  const result = { ...planBudget(100, basket, rows, []), ambiguousStores: ["Maxi Despensa"] };
+  const rest = " precio de referencia para Azúcar Ejemplo 500 g. Sí hay en Paiz. Agrega una de esas tiendas o quita el producto.";
+  assert.equal(coverageMessage(result, ["Maxi Despensa", "La Torre"], ["a"], rows), "La Torre no tiene" + rest);
+  assert.equal(coverageMessage(result, ["La Torre", "Maxi Despensa", "Walmart"], ["a"], rows), "La Torre y Walmart no tienen" + rest);
+});

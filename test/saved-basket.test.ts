@@ -27,3 +27,13 @@ test("relee la última edición, conserva el orden de visita y borra solo la can
   writeBasket(storage, ids, null);
   assert.deepEqual([...items], [["otras-preferencias","1"]]);
 });
+
+test("reaplica en orden sobre los datos actuales y un vaciado descarta lo anterior", () => {
+  let raw: string | null = JSON.stringify({ budget: 100, quantities: { b: 3 }, stops: ["Paiz"] });
+  const storage = { getItem: () => raw, setItem: (_: string, value: string) => { raw = value; },
+    removeItem: () => { raw = null; } };
+  writeBasket(storage, ids, { budget: 200 }, { id: "a", quantity: 1 }, { budget: 300 });
+  assert.deepEqual(JSON.parse(raw!), { budget: 300, quantities: { a: 1, b: 3 }, stops: ["Paiz"] });
+  writeBasket(storage, ids, null, { budget: 5000 });
+  assert.deepEqual(JSON.parse(raw!), { budget: 5000, quantities: {}, stops: [] });
+});

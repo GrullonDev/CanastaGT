@@ -3,7 +3,7 @@ import { storeNames } from "./storefront.ts";
 
 export const basketStorageKey = "canastagt.saved-basket.v1";
 type Basket = { budget: number | null; quantities: Record<string, number>; stops: string[] };
-type Change = { budget: number | null } | { id: string; quantity: number | null } | { store: string; checked: boolean };
+export type BasketChange = { budget: number | null } | { id: string; quantity: number | null } | { store: string; checked: boolean };
 const empty = (): Basket => ({ budget: null, quantities: Object.create(null), stops: [] });
 const integer = (n: unknown, max: number): n is number => typeof n === "number" && Number.isSafeInteger(n) && n >= 0 && n <= max;
 
@@ -24,15 +24,17 @@ export function readBasket(raw: string | null, ids: ReadonlySet<string>): Basket
   return basket;
 }
 
-export function writeBasket(storage: Pick<Storage, "getItem" | "setItem" | "removeItem">, ids: ReadonlySet<string>, change: Change | null) {
-  if (change === null) { storage.removeItem(basketStorageKey); return; }
-  const basket = readBasket(storage.getItem(basketStorageKey), ids);
-  if ("budget" in change) basket.budget = change.budget;
-  else if ("id" in change) {
-    if (change.quantity === null) delete basket.quantities[change.id];
-    else basket.quantities[change.id] = change.quantity;
-  } else if (!change.checked) basket.stops = basket.stops.filter(s => s !== change.store);
-  else if (!basket.stops.includes(change.store)) basket.stops.push(change.store);
+export function writeBasket(storage: Pick<Storage, "getItem" | "setItem" | "removeItem">, ids: ReadonlySet<string>, ...changes: (BasketChange | null)[]) {
+  let basket = changes[0] === null ? empty() : readBasket(storage.getItem(basketStorageKey), ids);
+  for (const change of changes) {
+    if (change === null) { basket = empty(); continue; }
+    if ("budget" in change) basket.budget = change.budget;
+    else if ("id" in change) {
+      if (change.quantity === null) delete basket.quantities[change.id];
+      else basket.quantities[change.id] = change.quantity;
+    } else if (!change.checked) basket.stops = basket.stops.filter(s => s !== change.store);
+    else if (!basket.stops.includes(change.store)) basket.stops.push(change.store);
+  }
   if (basket.budget === null && !Object.keys(basket.quantities).length && !basket.stops.length)
     storage.removeItem(basketStorageKey);
   else storage.setItem(basketStorageKey, JSON.stringify(basket));
