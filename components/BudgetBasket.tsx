@@ -1,7 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { planBudget } from "../lib/budget-planner.ts";
+import { currentQuotes, emptyFares, fareStorageKey, hasSavedFares, readFares, routeKey, selectZone, writeFare, zones } from "../lib/saved-fares.ts";
+import type { SavedFares } from "../lib/saved-fares.ts";
 import { storeNames } from "../lib/storefront.ts";
 import { fechaCorta, formatoQ, leerPaquetes, leerTraslado } from "./formato.ts";
 import styles from "../app/BudgetHome.module.css";
@@ -39,8 +41,39 @@ export function BudgetBasket({ prices }: { prices: Prices }) {
   const [budget, setBudget] = useState("");
   const [quantities, setQuantities] = useState<Map<string, string>>(new Map());
   const [stops, setStops] = useState<string[]>([]);
-  const [quotes, setQuotes] = useState<Map<string, string>>(new Map());
-  const key = JSON.stringify(stops);
+  const [saved, setSaved] = useState(emptyFares);
+  const [drafts, setDrafts] = useState<Map<string, string>>(new Map());
+  useEffect(() => {
+    try {
+      const restored = readFares(localStorage.getItem(fareStorageKey));
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- El almacenamiento solo se lee tras montar.
+      setSaved(restored);
+    } catch { /* El formulario también funciona en memoria. */ }
+  }, []);
+
+  function persist(next: SavedFares) {
+    setSaved(next);
+    try {
+      if (hasSavedFares(next)) localStorage.setItem(fareStorageKey, JSON.stringify(next));
+      else localStorage.removeItem(fareStorageKey);
+    } catch { /* Conserva los cambios en memoria si el navegador bloquea el acceso. */ }
+  }
+  const key = routeKey(stops);
+  const quotes = currentQuotes(saved, drafts);
+  function changeFare(raw: string) {
+    setDrafts(new Map(drafts).set(key, raw));
+    const next = writeFare(saved, key, raw);
+    if (next !== saved) persist(next);
+  }
+  function changeZone(zone: string) {
+    const next = selectZone(saved, zone, drafts);
+    setDrafts(next.drafts);
+    persist(next.saved);
+  }
+  function changeStops(next: string[]) {
+    if (saved.zone) setDrafts(new Map());
+    setStops(next);
+  }
   const variants = new Map(prices.map(p => [p.id, p]));
   const money = leerTraslado(budget);
   const basket = [];
@@ -102,11 +135,25 @@ export function BudgetBasket({ prices }: { prices: Prices }) {
       </section>
       <section className={styles.card}>
         <h2>Traslado</h2><p>Marca las tiendas en el orden de visita. Puedes comparar la canasta aunque desconozcas el traslado.</p>
+        <label className={styles.zone}>Tu zona (Ciudad de Guatemala)
+          <select value={saved.zone} onChange={e => changeZone(e.target.value)}>
+            <option value="">Sin especificar</option>
+            {zones.map(zone => <option key={zone}>{zone}</option>)}
+          </select>
+        </label>
+        <small>Tu zona y tus traslados se guardan solo en este dispositivo.</small>
+        {hasSavedFares(saved) && <button type="button" onClick={() => {
+          setDrafts(new Map());
+          persist(emptyFares());
+        }}>Borrar zona y traslados guardados</button>}
         {storeNames.map(store => <label key={store}><input type="checkbox" checked={stops.includes(store)}
-          onChange={e => setStops(e.target.checked ? [...stops, store] : stops.filter(s => s !== store))} />{store}</label>)}
+          onChange={e => changeStops(e.target.checked ? [...stops, store] : stops.filter(s => s !== store))} />{store}</label>)}
         {stops.length > 0 && <><strong>{stops.join(" → ")}</strong>
           <label className={styles.fare}>Traslado del recorrido (Q)<input aria-invalid={Boolean(fareError)} aria-describedby={fareError ? "fare-error" : undefined} inputMode="decimal" value={quotes.get(key) ?? ""}
-            onChange={e => setQuotes(new Map(quotes).set(key, e.target.value))} placeholder="Desconocido" /></label>
+            onChange={e => changeFare(e.target.value)} placeholder="Desconocido" /></label>
+          {saved.zone && !drafts.get(key)?.trim() && <small>{saved.fares[saved.zone]?.[key] !== undefined
+            ? `Usamos el traslado que guardaste para ${saved.zone}. Puedes cambiarlo.`
+            : "Aún no tienes un traslado guardado para esta zona y este recorrido."}</small>}
           {fareError && <p id="fare-error" role="alert">{fareError}</p>}
           <small>Déjalo en blanco si no lo conoces. Escribe 0 si el traslado es gratuito.</small>
         </>}
