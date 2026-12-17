@@ -1,35 +1,48 @@
-.home, .secondary { max-width: 70rem; margin: auto; padding: 1.5rem clamp(1rem, 4vw, 3rem); }
+.masthead { background: var(--verde); color: var(--fondo); }
+.nav, .home, .secondary {
+  max-width: 72rem;
+  margin-inline: auto;
+  padding-inline: clamp(1rem, 4vw, 3rem);
+}
+.nav { min-height: 3.5rem; display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+.nav a { display: inline-flex; align-items: center; min-height: 44px; color: inherit; text-underline-offset: .25em; }
+.nav .brand { gap: .55rem; font: 750 1.3rem Wix, sans-serif; text-decoration: none; }
+.brand svg { color: #f1cb54; }
+.nav a:focus-visible { outline-color: #f1cb54; }
 .home { display: grid; gap: 1.5rem; }
-.home header { max-width: 45rem; }
-.home h1 { font-size: clamp(2rem, 5vw, 3.25rem); color: var(--verde); margin-bottom: .5rem; }
-.inputs, .plans { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr)); align-items: start; gap: 1rem; }
-.card { background: var(--papel); border: 1px solid var(--borde); border-radius: 1rem; padding: 1.25rem; display: grid; gap: .8rem; }
+.intro { padding-top: clamp(1.75rem, 4vw, 3rem); }
+.intro h1 { max-width: 24ch; color: var(--verde); font: 750 clamp(2.15rem, 4.5vw, 3.75rem)/1.02 Wix, sans-serif; letter-spacing: -.045em; text-wrap: balance; }
+.intro p { max-width: 62ch; margin-top: .85rem; font-size: 1.05rem; color: var(--secundario); }
+.layout, .inputs, .plans, .results { display: grid; align-items: start; gap: 1rem; }
+.card, .summary { background: var(--papel); padding: clamp(1.1rem, 2.2vw, 1.65rem); display: grid; gap: .8rem; }
+.card { border: 1px solid var(--borde); border-radius: .9rem; }
+.card h2, .summary h2, .results h2 { font: 700 1.45rem/1.2 Wix, sans-serif; color: var(--verde); }
+.card h3 { color: var(--verde); }
 .card label { display: flex; align-items: center; gap: .8rem; min-height: 2.75rem; }
-.card input:not([type=checkbox]) { margin-left: auto; width: 8rem; max-width: 45%; padding: .55rem; }
-.card input[type=checkbox] { width: 1.3rem; height: 1.3rem; accent-color: var(--verde); }
-.card small { display: block; color: var(--secundario); }
+.card input:not([type=checkbox]) { margin-left: auto; width: 5rem; padding: .6rem; }
+.card input[type=checkbox] { width: 1.25rem; height: 1.25rem; accent-color: var(--verde); }
+.card label:has(input[inputmode=numeric]) { padding-top: .65rem; border-top: 1px solid var(--borde); }
+.card small, .summary small { display: block; color: var(--secundario); }
 .card a { color: var(--verde); }
 .card li { padding-block: .5rem; border-bottom: 1px solid var(--borde); }
-.card h4 { margin: 0; }
-.summary, .results { display: grid; gap: 1rem; }
-.secondary button { padding-inline: 1rem; }
-
-.layout, .inputs, .plans { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; align-items: start; }
-.home header { padding-block: 1rem; }
-.home header p { font-size: 1rem; line-height: 1.55; }
-.card h2, .card h3, .results h2 { color: var(--verde); }
-.inputs label:has(input[inputmode=numeric]) { padding-top: .5rem; border-top: 1px solid var(--borde); }
-.inputs input[inputmode=numeric] { width: 4rem; }
-.inputs input[inputmode=decimal] { font-weight: 600; font-size: 1.125rem; }
-.summary, .results { padding: 1.25rem; background: var(--suave); border-top: .35rem solid var(--verde); border-radius: 1rem; }
-.summary h2, .results h2 { font-size: 1.4rem; }
+.card .budget, .card .fare { display: grid; gap: .4rem; }
+.budget label { min-height: auto; }
+.budget span { display: flex; align-items: center; gap: .6rem; color: var(--verde); }
+.budget span b { font: 650 1.5rem Wix, sans-serif; }
+.card .budget input, .card .fare input { width: 100%; font-size: 1.15rem; }
+.summary { position: relative; border: 1px solid var(--borde); border-top: .4rem solid #f1cb54; border-radius: .3rem; box-shadow: 0 .35rem .85rem #3528090c; }
+.summary::after { content: ""; position: absolute; inset: 100% 0 auto; height: .35rem; background: linear-gradient(135deg, white 25%, transparent 25%) 0 0 / .7rem .7rem repeat-x, linear-gradient(225deg, white 25%, transparent 25%) 0 0 / .7rem .7rem repeat-x; }
+.summary small { border-bottom: 1px dashed var(--borde); padding-bottom: .8rem; }
 .summary p:has(> b), .results article p:has(> b) { display: flex; justify-content: space-between; align-items: baseline; gap: .5rem; }
-.balance { background: var(--menta); color: var(--oscuro); font-weight: 600; padding: .75rem; border-radius: .5rem; }
-.card .fare { display: grid; gap: .35rem; }
-.card .fare input { width: 100%; max-width: 100%; }
+.total { font-size: 1.15rem; font-weight: 650; border-top: 1px dashed var(--borde); padding-top: .75rem; }
+.total b { font: 750 1.55rem Wix, sans-serif; }
+.balance { background: var(--verde); color: white; font-weight: 650; padding: .75rem 1rem; border-radius: .4rem; }
+.results { margin-top: 1rem; }
+.secondary { padding-block: 1.5rem 2rem; }
+.secondary button { padding-inline: 1rem; }
 @media (min-width: 58rem) {
+  .layout { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 2rem; }
   .summaryColumn { align-self: stretch; }
   .summary { position: sticky; top: 1rem; }
   .results { grid-column: 1 / -1; }
-  .layout { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 2rem; }
 }

@@ -58,10 +58,15 @@ try {
     const main = page.locator("main:visible");
     const noDemo = async () => assert.doesNotMatch(await main.innerText(), /Precios ficticios de demostración|¿Una tienda o dos\?/);
     await page.goto(base);
-    await page.getByRole("heading", { name: "Arma tu canasta", exact: true }).waitFor();
+    await page.getByRole("heading", { name: "Arma tu canasta sin salirte del presupuesto", exact: true }).waitFor();
     await main.getByText("Consultando precios observados…").waitFor();
     await noDemo();
     release();
+    await budget.waitFor();
+    if (width === 390) {
+      const field = await budget.boundingBox();
+      assert.ok(field && field.y >= 0 && field.y + field.height <= height);
+    }
     await budget.fill("2");
     await quantity(0).fill("2");
     if (!(await stop(0).isChecked())) await stop(0).check();

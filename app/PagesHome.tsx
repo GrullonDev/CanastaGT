@@ -36,9 +36,9 @@ export function PagesHome() {
   return <>
     <div hidden={demo}>
       <main className={styles.home}>
-        <header><h1>Arma tu canasta</h1>
-          <p>Compara tu presupuesto con precios históricos y el costo de tu recorrido.
-            Las estimaciones no garantizan precios vigentes ni existencias.</p>
+        <header className={styles.intro}>
+          <h1>Arma tu canasta <span>sin salirte del presupuesto</span></h1>
+          <p>Ingresa cuánto puedes gastar, elige tus productos y suma el traslado antes de salir</p>
         </header>
         {catalog.status === "loading" && <p role="status">Consultando precios observados…</p>}
         {catalog.status === "error" && <div role="status">{catalog.message}{" "}

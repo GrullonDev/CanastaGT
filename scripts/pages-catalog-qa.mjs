@@ -81,7 +81,7 @@ try {
       assert.doesNotMatch(await page.innerText("main"), /Recomendada|Ahorras/);
       await page.getByRole("link", { name: "Inicio", exact: true }).click();
       await page.waitForURL(base);
-      await page.getByRole("heading", { name: "Arma tu canasta", exact: true }).waitFor();
+      await page.getByRole("heading", { name: "Arma tu canasta sin salirte del presupuesto", exact: true }).waitFor();
       console.log(width, scenario, "OK");
     }
     assert.deepEqual(failures, []);

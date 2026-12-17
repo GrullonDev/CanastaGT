@@ -16,7 +16,7 @@ function PlanTotals({ plan }: { plan: Plan }) {
     <p>Subtotal de productos <b>{formatoQ(plan.subtotal)}</b></p>
     {"total" in plan ? <>
       <p>Traslado <b>{formatoQ(plan.transport)}</b></p>
-      <p>Total estimado <b>{formatoQ(plan.total)}</b></p>
+      <p className={styles.total}>Total estimado <b>{formatoQ(plan.total)}</b></p>
       <p className={styles.balance}>{plan.balance === 0 ? "Tu compra coincide exactamente con tu presupuesto." : <>{plan.balance > 0 ? "Te quedan" : "Te faltan"} <b>{formatoQ(Math.abs(plan.balance))}</b></>}</p>
     </> : <p>No podemos darte ese valor de traslado en este momento</p>}
   </>;
@@ -85,12 +85,15 @@ export function BudgetBasket({ prices }: { prices: Prices }) {
   return <div className={styles.layout}>
     <div className={styles.inputs}>
       <section className={styles.card}>
-        <h2>¿Cuánto tienes para hacer tu compra?</h2>
-        <label>Presupuesto (Q)<input inputMode="decimal" placeholder="0.00" value={budget} onChange={e => setBudget(e.target.value)} /></label>
+        <h2>Presupuesto</h2>
+        <div className={styles.budget}>
+          <label htmlFor="basket-budget">Presupuesto (Q)</label>
+          <span><b aria-hidden="true">Q</b><input id="basket-budget" inputMode="decimal" placeholder="0.00" value={budget} onChange={e => setBudget(e.target.value)} /></span>
+        </div>
         {budget && !money.ok && <p role="alert">{money.mensaje}</p>}
       </section>
       <section className={styles.card}>
-        <h2>Tu canasta</h2>
+        <h2>Productos</h2>
         <p>Indica cuántos paquetes quieres de cada presentación.</p>
         {[...variants.values()].map(p => <label key={p.id}><span><b>{p.name}</b><small>{p.brand} · {p.size} {p.unit}</small></span>
           <input aria-label={`Cantidad de ${label(p)}`} inputMode="numeric" placeholder="0"
@@ -98,7 +101,7 @@ export function BudgetBasket({ prices }: { prices: Prices }) {
         </label>)}
       </section>
       <section className={styles.card}>
-        <h2>Traslado del recorrido</h2><p>Marca las tiendas en el orden de visita. Puedes comparar la canasta aunque desconozcas el traslado.</p>
+        <h2>Traslado</h2><p>Marca las tiendas en el orden de visita. Puedes comparar la canasta aunque desconozcas el traslado.</p>
         {storeNames.map(store => <label key={store}><input type="checkbox" checked={stops.includes(store)}
           onChange={e => setStops(e.target.checked ? [...stops, store] : stops.filter(s => s !== store))} />{store}</label>)}
         {stops.length > 0 && <><strong>{stops.join(" → ")}</strong>
@@ -112,6 +115,7 @@ export function BudgetBasket({ prices }: { prices: Prices }) {
     </div>
     <div className={styles.summaryColumn}>
       <section className={styles.summary} aria-labelledby="summary-heading"><h2 id="summary-heading">Resumen de tu compra</h2>
+        <small>Estimación con precios históricos. Los precios pueden haber cambiado y no confirmamos existencias. Consulta la fecha y la fuente en cada recorrido.</small>
         {fareError && <p>Corrige el importe del traslado para ver la estimación.</p>}
         {!result && !error && !fareError && <p>Ingresa un presupuesto y la cantidad de al menos un producto para ver la estimación.</p>}
         {summaryPlan && <><strong>{summaryPlan.stops.join(" → ")}</strong><PlanTotals plan={summaryPlan} /></>}
