@@ -1,6 +1,9 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { latestReference } from "../app/productos/references.ts";
+import { priceDates } from "../lib/price-dates.ts";
+import { hoyEnGuatemala } from "../app/catalogo/validacion.ts";
 import { planBudget } from "../lib/budget-planner.ts";
 import { coverageMessage, routeOptions } from "../lib/route-options.ts";
 import { type BasketChange, basketStorageKey, readBasket, writeBasket } from "../lib/saved-basket.ts";
@@ -14,6 +17,27 @@ type Prices = Parameters<typeof planBudget>[2];
 type Result = ReturnType<typeof planBudget>;
 type Plan = Result["ranked"][number] | Result["unavailable"][number];
 const label = (p: Prices[number]) => [p.name, p.brand, p.size, p.unit].join(" ");
+
+function basketDates(prices: Prices, selected: Set<string>) {
+  const branches = new Map<string, Set<string>>();
+  const groups = new Map<string, Prices>();
+  for (const price of prices) {
+    if (selected.size && !selected.has(price.id)) continue;
+    const storeBranches = branches.get(price.store) ?? new Set<string>();
+    storeBranches.add(price.branch);
+    branches.set(price.store, storeBranches);
+    const key = JSON.stringify([price.id, price.store]);
+    const group = groups.get(key) ?? [];
+    group.push(price);
+    groups.set(key, group);
+  }
+  const dates = [];
+  for (const group of groups.values()) {
+    const latest = latestReference(group);
+    if (latest && branches.get(latest.store)?.size === 1) dates.push(latest.from);
+  }
+  return priceDates(dates, hoyEnGuatemala());
+}
 
 function PlanTotals({ plan, isSelected }: { plan: Plan; isSelected: boolean }) {
   return <>
@@ -161,6 +185,7 @@ export function BudgetBasket({ prices }: { prices: Prices }) {
     if (!n.ok) quantityErrors.set(id, n.mensaje);
     else if (n.paquetes) basket.push({ id, quantity: n.paquetes });
   }
+  const observedDates = basketDates(prices, new Set(basket.map(item => item.id)));
   let fareError = "";
   const fares = [];
   for (const [route, raw] of quotes) {
@@ -277,6 +302,7 @@ export function BudgetBasket({ prices }: { prices: Prices }) {
     <div className={styles.summaryColumn}>
       <section className={styles.summary} aria-labelledby="summary-heading"><h2 id="summary-heading">Resumen de tu compra</h2>
         <small>Estimación con precios históricos. Los precios pueden haber cambiado y no confirmamos existencias. Consulta la fecha y la fuente en cada recorrido.</small>
+        {observedDates && <p>{observedDates}</p>}
         {invalid && <p>Corrige los campos marcados para ver la estimación.</p>}
         {!result && !error && !invalid && <p>Ingresa un presupuesto y la cantidad de al menos un producto para ver la estimación.</p>}
         {summaryPlan && <><strong>{summaryPlan.stops.join(" → ")}</strong><PlanTotals plan={summaryPlan} isSelected={stops.length > 0} /></>}

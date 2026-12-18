@@ -81,3 +81,5 @@
   display: inline-block;
   text-underline-offset: 3px;
 }
+.group { grid-column: 1 / -1; }
+.status button, .observed a { min-height: 44px; }

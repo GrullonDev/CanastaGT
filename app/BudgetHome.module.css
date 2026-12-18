@@ -7,6 +7,7 @@
 .nav { min-height: 3.5rem; display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
 .nav a { display: inline-flex; align-items: center; min-height: 44px; color: inherit; text-underline-offset: .25em; }
 .nav .brand { gap: .55rem; font: 750 1.3rem Wix, sans-serif; text-decoration: none; }
+.nav a[aria-current="page"] { text-decoration: underline; text-decoration-color: #f1cb54; text-decoration-thickness: 3px; }
 .brand svg { color: #f1cb54; }
 .nav a:focus-visible { outline-color: #f1cb54; }
 .home { display: grid; gap: 1.5rem; }
@@ -63,3 +64,32 @@
 .results summary { cursor: pointer; align-content: center; }
 .results summary:focus-visible { outline: 3px solid var(--verde); outline-offset: 2px; }
 .card [role=alert] { color: var(--error); }
+.recovery { display: flex; flex-wrap: wrap; gap: 1rem; }
+.recovery a { color: var(--verde); display: inline-flex; align-items: center; min-height: 44px; }
+
+.defaultError {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  height: 100vh;
+  text-align: center;
+  color: #000;
+  background: #fff;
+  font-family: system-ui, "Segoe UI", Roboto, Helvetica, Arial, sans-serif, "Apple Color Emoji", "Segoe UI Emoji";
+}
+.defaultError h1, .defaultError h1 + div { display: inline-block; }
+.defaultError h1 {
+  margin: 0 20px 0 0;
+  padding-right: 23px;
+  border-right: 1px solid rgb(0 0 0 / 30%);
+  vertical-align: top;
+  font-size: 24px;
+  font-weight: 500;
+  line-height: 49px;
+}
+.defaultError h2 { margin: 0; font-size: 14px; font-weight: 400; line-height: 49px; }
+@media (prefers-color-scheme: dark) {
+  .defaultError { color: #fff; background: #000; }
+  .defaultError h1 { border-color: rgb(255 255 255 / 30%); }
+}

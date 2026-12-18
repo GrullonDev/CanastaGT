@@ -21,8 +21,8 @@ const missingFare = "Falta indicar el traslado de este recorrido. Selecciona sus
 const browser = await chromium.launch({ channel: "chrome", headless: true });
 try {
   console.log("Chrome", browser.version());
-  for (const [width, height] of [[390, 844], [1440, 1000]]) {
-    const context = await browser.newContext({ viewport: { width, height }, isMobile: width === 390, serviceWorkers: "block" });
+  for (const [width, height] of [[320, 700], [390, 844], [1440, 1000]]) {
+    const context = await browser.newContext({ viewport: { width, height }, isMobile: width < 400, serviceWorkers: "block" });
     const page = await context.newPage();
     page.setDefaultTimeout(7000);
     const failures = [];
@@ -39,8 +39,8 @@ try {
         if (scenario === "error") return route.abort("failed");
         return route.fulfill({ json: { approved: true, reuseConfirmed: true, data: {
           status: "ready", stores, date: "2025-01-03",
-          references: scenario === "approved" ? [...references, alternative] :
-            scenario === "ambiguous" ? [...references, { ...references[0], branch: "Otra" }] :
+          references: scenario === "approved" ? [...references, alternative, { ...references[0], from: "2025-01-01", price: 200 }] :
+            scenario === "ambiguous" ? [...references.slice(1), ...["Central", "Otra"].map(branch => ({ ...references[0], branch, from: "2025-01-01" }))] :
             scenario === "long" ? longList : scenario === "four" ? references : [],
         } }, headers: { "Access-Control-Allow-Origin": "*" } });
       }
@@ -66,6 +66,9 @@ try {
     await noDemo();
     release();
     await budget.waitFor();
+    assert.equal(await page.locator('nav [aria-current="page"]').first().evaluate(el => getComputedStyle(el).textDecorationThickness), "3px");
+    assert.equal(await page.locator('nav [aria-current="page"]').first().innerText(), "CanastaGT");
+    assert.match(await page.locator('[aria-labelledby="summary-heading"]').innerText(), /Precios observados el 2 ene 2025 \(hace \d+ días\)\. Pueden estar desactualizados\./);
     if (width === 390) {
       const field = await budget.boundingBox();
       assert.ok(field && field.y >= 0 && field.y + field.height <= height);
@@ -429,6 +432,7 @@ try {
     await quantity(1).fill("1");
     await stop(2).check();
     await summary.getByText("Sucursales ambiguas en La Torre. Se excluyeron esas tiendas.").waitFor();
+    assert.match(await summary.innerText(), /Precios observados el 2 ene 2025 \(hace \d+ días\)\./);
     await summary.getByText("Faltan referencias para Harina Ejemplo 100 g.").waitFor();
     await summary.getByText("Walmart no tiene precio de referencia para Harina Ejemplo 200 g. Sí hay en Paiz. Agrega una de esas tiendas o quita el producto.").waitFor();
     assert.doesNotMatch(await summary.innerText(), /Subtotal|Total estimado|Quita una parada/);
