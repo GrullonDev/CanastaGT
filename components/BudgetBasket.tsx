@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { priceDates } from "../lib/price-dates.ts";
+import { hoyEnGuatemala } from "../app/catalogo/validacion.ts";
 import { planBudget } from "../lib/budget-planner.ts";
 import { coverageMessage, routeOptions } from "../lib/route-options.ts";
 import { type BasketChange, basketStorageKey, readBasket, writeBasket } from "../lib/saved-basket.ts";
@@ -277,6 +279,7 @@ export function BudgetBasket({ prices }: { prices: Prices }) {
     <div className={styles.summaryColumn}>
       <section className={styles.summary} aria-labelledby="summary-heading"><h2 id="summary-heading">Resumen de tu compra</h2>
         <small>Estimación con precios históricos. Los precios pueden haber cambiado y no confirmamos existencias. Consulta la fecha y la fuente en cada recorrido.</small>
+        <p>{priceDates(prices.map(p => p.from), hoyEnGuatemala())}</p>
         {invalid && <p>Corrige los campos marcados para ver la estimación.</p>}
         {!result && !error && !invalid && <p>Ingresa un presupuesto y la cantidad de al menos un producto para ver la estimación.</p>}
         {summaryPlan && <><strong>{summaryPlan.stops.join(" → ")}</strong><PlanTotals plan={summaryPlan} isSelected={stops.length > 0} /></>}

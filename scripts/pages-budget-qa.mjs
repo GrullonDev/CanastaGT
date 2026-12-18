@@ -21,8 +21,8 @@ const missingFare = "Falta indicar el traslado de este recorrido. Selecciona sus
 const browser = await chromium.launch({ channel: "chrome", headless: true });
 try {
   console.log("Chrome", browser.version());
-  for (const [width, height] of [[390, 844], [1440, 1000]]) {
-    const context = await browser.newContext({ viewport: { width, height }, isMobile: width === 390, serviceWorkers: "block" });
+  for (const [width, height] of [[320, 700], [390, 844], [1440, 1000]]) {
+    const context = await browser.newContext({ viewport: { width, height }, isMobile: width < 400, serviceWorkers: "block" });
     const page = await context.newPage();
     page.setDefaultTimeout(7000);
     const failures = [];
@@ -66,6 +66,8 @@ try {
     await noDemo();
     release();
     await budget.waitFor();
+    assert.equal(await page.locator('nav [aria-current="page"]').first().innerText(), "CanastaGT");
+    assert.match(await page.locator('[aria-labelledby="summary-heading"]').innerText(), /Precios observados el 2 ene 2025 .*Pueden estar desactualizados/);
     if (width === 390) {
       const field = await budget.boundingBox();
       assert.ok(field && field.y >= 0 && field.y + field.height <= height);

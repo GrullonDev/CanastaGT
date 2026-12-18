@@ -63,3 +63,5 @@
 .results summary { cursor: pointer; align-content: center; }
 .results summary:focus-visible { outline: 3px solid var(--verde); outline-offset: 2px; }
 .card [role=alert] { color: var(--error); }
+.recovery { display: flex; flex-wrap: wrap; gap: 1rem; }
+.recovery a { display: inline-flex; align-items: center; min-height: 44px; }
