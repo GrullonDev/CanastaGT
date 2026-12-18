@@ -38,6 +38,11 @@ const catalogHtml = readFileSync("out/productos.html", "utf8").split("<script>se
 assert.ok(catalogHtml.includes("Consultando precios observados…"));
 assert.deepEqual(Array.from(catalogHtml.matchAll(/<article><h2>([^<]+)<\/h2>/g), m => m[1]), variants.map(v => v.name));
 const notFound = readFileSync("out/404.html", "utf8");
+const head404 = notFound.split("</head>")[0];
+assert.ok(head404.includes("<title>Página no encontrada · CanastaGT</title>"));
+assert.match(head404, /name="description" content="La página que buscas no está disponible\./);
+assert.doesNotMatch(head404, /precios ficticios/i);
+assert.doesNotMatch(notFound.split("</nav>")[0], /aria-current=/);
 assert.ok(notFound.includes("<h1>No encontramos esta página</h1>"));
 for (const [href, label] of [["", "Ir al inicio"], ["productos.html", "Ver el catálogo"]]) {
   assert.ok(notFound.includes(`href="/CanastaGT/${href}">${label}</a>`));
@@ -60,7 +65,7 @@ const reference = {
 };
 const data = {
   status: "ready", date: "2025-01-03", stores: ["La Torre", "Paiz", "Walmart", "Maxi Despensa"],
-  references: [reference],
+  references: [reference, { ...reference, from: "2025-01-01", price: 100 }],
 };
 
 const browser = await chromium.launch({ channel: "chrome", headless: true });
@@ -115,6 +120,7 @@ try {
       assert.equal(await page.getByText("Precio por confirmar", { exact: true }).count(), scenario === "approved" ? 56 : 57);
       assert.equal(await page.locator("article time").count(), scenario === "approved" ? 1 : 0);
       assert.ok(await page.getByText("Los productos con precio observado se pueden usar en la canasta del inicio. Los demás aún no tienen precio publicado.", { exact: true }).isVisible());
+      assert.equal(await page.locator('nav [aria-current="page"]').first().evaluate(el => getComputedStyle(el).textDecorationThickness), "3px");
       assert.equal(await page.locator('nav [aria-current="page"]').innerText(), "Catálogo");
       assert.deepEqual(await page.locator("section > h2").allTextContents(), scenario === "approved" ? ["Con precio observado (1)", "Precio por confirmar (23)"] : []);
       const ordered = scenario === "approved"
@@ -125,7 +131,7 @@ try {
       if (scenario === "approved") {
         assert.equal(reads[0], 200);
         assert.match(await page.locator("article").first().innerText(), /Azúcar blanca Don Justo Cabal/);
-        assert.match(await status.innerText(), /Precios observados el 2 ene 2025 .*Pueden estar desactualizados/);
+        assert.match(await status.innerText(), /Precios observados el 2 ene 2025 \(hace \d+ días\)\. Pueden estar desactualizados\./);
         const item = page.locator("article").filter({ hasText: reference.brand }).locator("li").filter({ hasText: reference.store });
         assert.match(await item.innerText(), /Precio observado.*Q9,876\.54/);
         assert.equal(await item.locator("time").getAttribute("datetime"), reference.from);

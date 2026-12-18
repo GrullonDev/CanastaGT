@@ -32,6 +32,10 @@ test("una referencia solo se muestra para la variante, presentación y tienda ex
   };
   const lookup = (refs: typeof example[]) => referenceFor(refs, "Harina Ejemplo", "500 g", "Paiz");
   assert.equal(lookup([example]), example);
+  const older = { ...example, from: "2026-01-01" };
+  assert.equal(lookup([older, example]), example);
+  assert.equal(lookup([example, older]), example);
+  assert.equal(lookup([example, older, { ...example, branch: "Otra" }]), undefined);
   assert.equal(lookup([]), undefined);
   for (const change of [{ name: "Otra" }, { brand: "Otra" }, { size: 100 }, { unit: "ml" }, { store: "Walmart" }]) {
     assert.equal(lookup([{ ...example, ...change }]), undefined);

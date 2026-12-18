@@ -10,5 +10,5 @@ export function priceDates(dates: readonly string[], today: string): string {
   const age = days === 0 ? "hoy" : days === 1 ? "ayer" : `hace ${days} días`;
   const range = first === last ? `el ${fechaCorta(first)} (${age})`
     : `entre el ${fechaCorta(first)} y el ${fechaCorta(last)}`;
-  return `Precios observados ${range}` + (days >= 30 ? ". Pueden estar desactualizados." : "");
+  return `Precios observados ${range}.` + (days >= 30 ? " Pueden estar desactualizados." : "");
 }
